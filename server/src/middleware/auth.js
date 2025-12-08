@@ -2,6 +2,7 @@
 const { getSession } = require('../services/session');
 const User = require('../models/userModel');
 const Role = require('../models/roleModel');
+const jwt = require('jsonwebtoken');
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME;
 
@@ -51,7 +52,63 @@ function requireAuth(req, res, next) {
   next();
 }
 
+// JWT Token validation middleware
+async function authenticateJWT(req, res, next) {
+  try {
+    // Get token from Authorization header (Bearer token) or from request body/query
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.startsWith('Bearer ') 
+      ? authHeader.substring(7) 
+      : req.body?.token || req.query?.token;
+
+    if (!token) {
+      req.currentUser = null;
+      return next();
+    }
+
+    // Verify the token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    
+    // Load user from database
+    const user = await User.findByPk(decoded.id, { 
+      include: [{ model: Role }] 
+    });
+
+    if (!user) {
+      req.currentUser = null;
+      return next();
+    }
+
+    // Attach user to request
+    req.currentUser = {
+      id: user.id,
+      email: user.email,
+      fullname: user.fullname,
+      role: user.Role ? user.Role.name : null
+    };
+    req.token = token;
+    next();
+  } catch (err) {
+    // Token is invalid or expired
+    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+      req.currentUser = null;
+      return next();
+    }
+    next(err);
+  }
+}
+
+// Require JWT authentication (stricter than authenticateJWT)
+function requireJWT(req, res, next) {
+  if (!req.currentUser) {
+    return res.status(401).json({ message: 'Unauthorized - Invalid or missing token' });
+  }
+  next();
+}
+
 module.exports = {
   authenticate,
-  requireAuth
+  requireAuth,
+  authenticateJWT,
+  requireJWT
 };

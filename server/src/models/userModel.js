@@ -2,7 +2,7 @@ const { DataTypes } = require('sequelize');
 const bcrypt = require('bcryptjs');
 const { getSaltRounds } = require('../utils/password');
 
-module.exports = function user(sequelize) {
+function user(sequelize) {
   const User = sequelize.define('User', {
     id: {
       type: DataTypes.UUID,
@@ -55,4 +55,6 @@ module.exports = function user(sequelize) {
   });
 
   return User;
-};
+}
+
+module.exports = user;
