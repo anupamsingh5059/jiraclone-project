@@ -91,7 +91,7 @@ export default function SignupPage() {
     );
 
     if (registerUser.fulfilled.match(result)) {
-      router.push("/dashboard");
+      router.push("/login");
     }
   };
 
@@ -204,8 +204,7 @@ export default function SignupPage() {
                   variant="outline"
                   className="w-full"
                   onClick={() => {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-                    window.location.href = `${apiUrl}/api/auth/google`;
+                    window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`;
                   }}
                 >
                   <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
@@ -234,8 +233,7 @@ export default function SignupPage() {
                   variant="outline"
                   className="w-full"
                   onClick={() => {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-                    window.location.href = `${apiUrl}/api/auth/github`;
+                    window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/github`;
                   }}
                 >
                   <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 24 24">
@@ -249,8 +247,7 @@ export default function SignupPage() {
                   variant="outline"
                   className="w-full"
                   onClick={() => {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-                    window.location.href = `${apiUrl}/api/auth/microsoft`;
+                    window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/microsoft`;
                   }}
                 >
                   <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 24 24">

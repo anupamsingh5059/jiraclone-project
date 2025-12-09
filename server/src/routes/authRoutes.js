@@ -3,6 +3,8 @@ const router = express.Router();
 const passport = require("passport");
 const { register, login, oauthSuccess } = require("../controllers/authController");
 
+const failureRedirect = `${process.env.FRONTEND_URL}/login?error=oauth_failed`;
+
 // LOCAL
 router.post("/auth/register", register);
 router.post("/auth/login", login);
@@ -12,7 +14,10 @@ router.get("/auth/google", passport.authenticate("google", { scope: ["email", "p
 
 router.get(
   "/auth/google/callback",
-  passport.authenticate("google", { failureRedirect: "/login", session: false }),
+  passport.authenticate("google", { 
+    failureRedirect: failureRedirect, 
+    session: false 
+  }),
   oauthSuccess
 );
 
@@ -21,7 +26,10 @@ router.get("/auth/github", passport.authenticate("github", { scope: ["user:email
 
 router.get(
   "/auth/github/callback",
-  passport.authenticate("github", { failureRedirect: "/login", session: false }),
+  passport.authenticate("github", { 
+    failureRedirect: failureRedirect, 
+    session: false 
+  }),
   oauthSuccess
 );
 
@@ -31,7 +39,10 @@ router.get("/auth/microsoft", passport.authenticate("microsoft", {
 }));
 
 router.get("/auth/microsoft/callback",
-  passport.authenticate("microsoft", { failureRedirect: "/login", session: false }),
+  passport.authenticate("microsoft", { 
+    failureRedirect: failureRedirect, 
+    session: false 
+  }),
   oauthSuccess
 );
 

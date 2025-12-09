@@ -2,6 +2,8 @@ const bcrypt = require("bcryptjs");
 const { User, Role } = require("../models");
 const generateToken = require("../utils/generateToken");
 
+const frontendUrl = process.env.FRONTEND_URL;
+
 // REGISTER
 exports.register = async (req, res) => {
   try {
@@ -59,6 +61,11 @@ exports.login = async (req, res) => {
 // OAUTH SUCCESS CALLBACK
 exports.oauthSuccess = async (req, res) => {
   try {
+    if (!req.user) {
+      console.error("OAuth success but no user in request");
+      return res.redirect(`${frontendUrl}/login?error=oauth_failed`);
+    }
+
     const user = req.user;
     const token = generateToken(user);
     
@@ -71,13 +78,11 @@ exports.oauthSuccess = async (req, res) => {
       fullname: user.fullname,
       role: userRole ? userRole.name : null,
     };
-    
     // Redirect to frontend with token and user data
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3001";
     const userParam = encodeURIComponent(JSON.stringify(userData));
     res.redirect(`${frontendUrl}/auth/callback?token=${token}&user=${userParam}`);
   } catch (error) {
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3001";
+    console.error("OAuth success callback error:", error);
     res.redirect(`${frontendUrl}/login?error=oauth_failed`);
   }
 };

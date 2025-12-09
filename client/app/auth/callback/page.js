@@ -28,7 +28,7 @@ export default function AuthCallbackPage() {
         } else {
           // If no token in URL, the backend should have set it via cookie or redirect
           // Try to fetch user info from backend
-          const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"}/auth/me`, {
+          const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000/api"}/auth/me`, {
             credentials: "include",
           });
           

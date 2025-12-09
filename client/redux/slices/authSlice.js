@@ -32,9 +32,6 @@ export const registerUser = createAsyncThunk(
   async (credentials, { rejectWithValue }) => {
     try {
       const response = await api.register(credentials);
-      
-      // Register endpoint returns token but may not return full user object
-      // We'll construct user object from response or credentials
       const user = response.user || {
         email: credentials.email,
         fullname: credentials.fullname,
