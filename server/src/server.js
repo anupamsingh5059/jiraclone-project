@@ -36,7 +36,6 @@ app.get("/health", (req, res) => {
   res.status(200).json({ status: "ok", message: "Server is running" });
 });
 
-(async () => {
   try {
     const sequelize = await connectPostgres();
     initModels(sequelize);    
@@ -44,7 +43,9 @@ app.get("/health", (req, res) => {
     await connectMongoDB();
     // Load routes AFTER models are initialized (authController needs User/Role)
     const authRoutes = require("./routes/authRoutes.js");
+    const userRoutes = require("./routes/userRoutes.js");
     app.use("/api", authRoutes);
+    app.use("/api", userRoutes);
     
     app.use((err, req, res, _next) => {
       console.error("Error:", err);
@@ -63,5 +64,5 @@ app.get("/health", (req, res) => {
     console.error("Failed to start server:", error);
     process.exit(1);
   }
-})();
+
 

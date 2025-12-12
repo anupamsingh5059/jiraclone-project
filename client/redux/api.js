@@ -10,22 +10,18 @@ export const api = {
       },
       ...options,
     };
-
     // Add token to headers if available
-    if (typeof window !== "undefined") {
       const token = localStorage.getItem("token");
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
-    }
 
     try {
       const response = await fetch(url, config);
-      
       // Handle non-JSON responses
       let data;
       const contentType = response.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
+      if (contentType?.includes("application/json")) {
         data = await response.json();
       } else {
         const text = await response.text();
@@ -58,5 +54,32 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+
+  // User management endpoints
+  getAllUsers: (params = {}) => {
+    const queryParams = new URLSearchParams(params).toString();
+    return api.request(`/users?${queryParams}`);
+  },
+
+  getUserById: (id) => api.request(`/users/${id}`),
+
+  createUser: (data) =>
+    api.request("/users", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateUser: (id, data) =>
+    api.request(`/users/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteUser: (id) =>
+    api.request(`/users/${id}`, {
+      method: "DELETE",
+    }),
+
+  getAllRoles: () => api.request("/roles"),
 };
 

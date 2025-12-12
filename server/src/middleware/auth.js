@@ -1,13 +1,25 @@
 // checks session in MongoDB and attaches user to req
-const { getSession } = require('../services/session');
-const User = require('../models/userModel');
-const Role = require('../models/roleModel');
+let getSession;
+try {
+  const sessionService = require('../services/session');
+  getSession = sessionService.getSession;
+} catch (err) {
+  // Session service not available - will use JWT only
+  getSession = null;
+}
+const { User, Role } = require('../models');
 const jwt = require('jsonwebtoken');
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME;
 
 async function authenticate(req, res, next) {
   try {
+    // If session service is not available, skip session-based auth
+    if (!getSession) {
+      req.currentUser = null;
+      return next();
+    }
+
     const sessionId = req.cookies?.[SESSION_COOKIE_NAME] || req.header('x-session-id');
     if (!sessionId) {
       req.currentUser = null;

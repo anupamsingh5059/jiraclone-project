@@ -21,10 +21,16 @@ export default function AuthCallbackPage() {
         if (token && userParam) {
           const user = JSON.parse(decodeURIComponent(userParam));
           
+          console.log("User:", user);
+          
           // Update Redux state
           dispatch(setCredentials({ user, token }));
-          
-          router.push("/dashboard");
+          if (user.role === "admin") {
+            router.push("/admin/users");
+          } else {
+            router.push("/dashboard");
+          }
+
         } else {
           // If no token in URL, the backend should have set it via cookie or redirect
           // Try to fetch user info from backend
@@ -34,8 +40,9 @@ export default function AuthCallbackPage() {
           
           if (response.ok) {
             const data = await response.json();
+            console.log("User:", data.user);
             dispatch(setCredentials({ user: data.user, token: data.token }));
-            router.push("/dashboard");
+            user.role === "admin" ? router.push("/admin/users") : router.push("/dashboard");
           } else {
             router.push("/login?error=oauth_failed");
           }

@@ -4,26 +4,20 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { loginUser, clearError } from "@/redux/slices/authSlice";
-import Button from "@/components/ui/Button";
-import Input from "@/components/ui/Input";
-import Card from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Card, CardContent } from "@/components/ui/Card";
 import Link from "next/link";
 
 export default function LoginPage() {
   const router = useRouter();
   const dispatch = useDispatch();
-  const { loading, error, isAuthenticated } = useSelector((state) => state.auth);
+  const { loading, error } = useSelector((state) => state.auth);
 
   const [formData, setFormData] = useState({
     email: "",
     password: "",
   });
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      router.push("/dashboard");
-    }
-  }, [isAuthenticated, router]);
 
   useEffect(() => {
     return () => {
@@ -43,14 +37,19 @@ export default function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const result = await dispatch(loginUser(formData));
-    if (loginUser.fulfilled.match(result)) {
-      router.push("/dashboard");
-    }
+    const result = dispatch(loginUser(formData));
+     if(loginUser.fulfilled.match(result)) {
+      const user = result.payload.user;
+      if(user?.role === "admin") {
+        router.push("/admin/users");
+      } else {
+        router.push("/projects");
+      }
+     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-indigo-50 px-4 py-12">
+    <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-blue-50 via-white to-indigo-50 px-4 py-12">
       <div className="w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-500">
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">
@@ -62,11 +61,11 @@ export default function LoginPage() {
         </div>
 
         <Card className="shadow-2xl border-gray-200/50 backdrop-blur-sm bg-white/95">
-          <Card.Content className="p-8">
+          <CardContent className="p-8">
             <form onSubmit={handleSubmit} className="space-y-6 pt-6">
               {error && (
-                <div className="p-4 rounded-lg bg-red-50 border-l-4 border-red-500 animate-in slide-in-from-top-2">
-                  <p className="text-sm text-red-800 font-medium">{error}</p>
+                <div className="p-4 rounded-lg bg-error-bg border-l-4 border-error animate-in slide-in-from-top-2">
+                  <p className="text-sm text-error-foreground font-medium">{error}</p>
                 </div>
               )}
 
@@ -134,7 +133,7 @@ export default function LoginPage() {
                   variant="outline"
                   className="w-full"
                   onClick={() => {
-                    window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/auth/google`;
+                    router.push(`${process.env.NEXT_PUBLIC_API_URL}/auth/google`);
                   }}
                 >
                   <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
@@ -163,7 +162,7 @@ export default function LoginPage() {
                   variant="outline"
                   className="w-full"
                   onClick={() => {
-                    window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/auth/github`;
+                    router.push(`${process.env.NEXT_PUBLIC_API_URL}/auth/github`);
                   }}
                 >
                   <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 24 24">
@@ -177,7 +176,7 @@ export default function LoginPage() {
                   variant="outline"
                   className="w-full"
                   onClick={() => {
-                    window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/auth/microsoft`;
+                    router.push(`${process.env.NEXT_PUBLIC_API_URL}/auth/microsoft`);
                   }}
                 >
                   <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 24 24">
@@ -197,7 +196,7 @@ export default function LoginPage() {
                 Sign up
               </Link>
             </p>
-          </Card.Content>
+          </CardContent>
         </Card>
       </div>
     </div>

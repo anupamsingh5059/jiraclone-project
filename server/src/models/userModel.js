@@ -30,7 +30,7 @@ function user(sequelize) {
         model: 'roles',
         key: 'id'
       }
-    }
+    },
   }, {
     tableName: 'users',
     timestamps: true,
