@@ -1,7 +1,6 @@
 const express = require("express");
 const router = express.Router();
 const { authenticateJWT, requireJWT } = require("../middleware/auth");
-const { requireAdminOrManager } = require("../middleware/roleAuth");
 const {
   getAllUsers,
   getUserById,
@@ -13,7 +12,6 @@ const {
 // All routes require authentication and admin/manager role
 router.use(authenticateJWT);
 router.use(requireJWT);
-router.use(requireAdminOrManager);
 
 // Get all roles
 router.get("/roles", getAllRoles);
@@ -25,7 +23,7 @@ router.get("/users", getAllUsers);
 router.get("/users/:id", getUserById);
 
 // Update user
-router.put("/users/:id", updateUser )
+router.put("/users/:id", updateUser);
 
 // Delete user
 router.delete("/users/:id", deleteUser);

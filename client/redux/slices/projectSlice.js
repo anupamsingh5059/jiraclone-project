@@ -1,0 +1,134 @@
+import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { api } from "../api";
+
+// Async thunks
+export const fetchProjects = createAsyncThunk(
+  "projects/getAllProjects",
+  async (params, { rejectWithValue }) => {
+    try {
+      const response = await api.getAllProjects(params || {});
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to fetch projects");
+    }
+  }
+);
+
+export const createProject = createAsyncThunk(
+  "/projects/createProject",
+  async (projectData, { rejectWithValue }) => {
+    try {
+      const response = await api.createProject(projectData);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to create project");
+    }
+  }
+);
+
+export const fetchProjectById = createAsyncThunk(
+  "/projects",
+  async (id, { rejectWithValue }) => {
+    try {
+      const response = await api.getProjectById(id);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to fetch project");
+    }
+  }
+);
+
+// Initial state
+const initialState = {
+  projects: [],
+  currentProject: null,
+  pagination: {
+    page: 1,
+    limit: 10,
+    total: 0,
+    pages: 0,
+  },
+  loading: false,
+  error: null,
+};
+
+// Project slice
+const projectSlice = createSlice({
+  name: "projects",
+  initialState,
+  reducers: {
+    clearError: (state) => {
+      state.error = null;
+    },
+    setFilters: (state, action) => {
+      state.filters = { ...state.filters, ...action.payload };
+    },
+    clearCurrentProject: (state) => {
+      state.currentProject = null;
+    },
+    setPage: (state, action) => {
+      state.pagination.page = action.payload;
+    },
+    addProject: (state, action) => {
+      state.projects.unshift(action.payload);
+      state.pagination.total += 1;
+    },
+  },
+  extraReducers: (builder) => {
+    // Fetch projects
+    builder
+      .addCase(fetchProjects.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchProjects.fulfilled, (state, action) => {
+        state.loading = false;
+        state.projects = action.payload.data;
+        if (action.payload.pagination) {
+          state.pagination = {
+            ...state.pagination,
+            ...action.payload.pagination,
+          };
+        }
+      })
+      .addCase(fetchProjects.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+
+    // Fetch project by ID
+    builder
+      .addCase(fetchProjectById.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchProjectById.fulfilled, (state, action) => {
+        state.loading = false;
+        state.currentProject = action.payload;
+      })
+      .addCase(fetchProjectById.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+
+    // Create project
+    builder
+      .addCase(createProject.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(createProject.fulfilled, (state, action) => {
+        state.loading = false;
+        state.projects.unshift(action.payload);
+        state.pagination.total += 1;
+      })
+      .addCase(createProject.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+  },
+});
+
+export const { clearError, setFilters, clearCurrentProject, setPage, addProject } = projectSlice.actions;
+export default projectSlice.reducer;
+

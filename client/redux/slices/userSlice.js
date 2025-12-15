@@ -3,13 +3,25 @@ import { api } from "../api";
 
 // Async thunks
 export const fetchUsers = createAsyncThunk(
-  "/users",
-  async (_, { rejectWithValue }) => {
+  "users/fetchUsers",
+  async (params, { rejectWithValue }) => {
     try {
-      const response = await api.getAllUsers(params);
+      const response = await api.getAllUsers(params || {});
       return response;
     } catch (error) {
       return rejectWithValue(error.message || "Failed to fetch users");
+    }
+  }
+);
+
+export const createUser = createAsyncThunk(
+  "users/createUser",
+  async (userData, { rejectWithValue }) => {
+    try {
+      const response = await api.createUser(userData);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to create user");
     }
   }
 );
@@ -27,11 +39,11 @@ export const fetchUserById = createAsyncThunk(
 );
 
 export const updateUser = createAsyncThunk(
-  "users/${id}",
+  "users/updateUser",
   async ({ id, userData }, { rejectWithValue }) => {
     try {
       const response = await api.updateUser(id, userData);
-      return response.data;
+      return response.user || response.data;
     } catch (error) {
       return rejectWithValue(error.message || "Failed to update user");
     }
@@ -91,6 +103,9 @@ const userSlice = createSlice({
     clearCurrentUser: (state) => {
       state.currentUser = null;
     },
+    setPage: (state, action) => {
+      state.pagination.page = action.payload;
+    },
   },
   extraReducers: (builder) => {
     // Fetch users
@@ -102,7 +117,12 @@ const userSlice = createSlice({
       .addCase(fetchUsers.fulfilled, (state, action) => {
         state.loading = false;
         state.users = action.payload.data;
-        state.pagination = action.payload.pagination;
+        if (action.payload.pagination) {
+          state.pagination = {
+            ...state.pagination,
+            ...action.payload.pagination,
+          };
+        }
       })
       .addCase(fetchUsers.rejected, (state, action) => {
         state.loading = false;
@@ -178,6 +198,6 @@ const userSlice = createSlice({
   },
 });
 
-export const { clearError, setFilters, clearCurrentUser } = userSlice.actions;
+export const { clearError, setFilters, clearCurrentUser, setPage } = userSlice.actions;
 export default userSlice.reducer;
 

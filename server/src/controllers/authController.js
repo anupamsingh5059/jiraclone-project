@@ -1,17 +1,22 @@
 const bcrypt = require("bcryptjs");
 const { User, Role } = require("../models");
 const generateToken = require("../utils/generateToken");
+const { createSession, deleteSession } = require("../services/session");
 
 const frontendUrl = process.env.FRONTEND_URL;
+const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'sessionId';
 
 // REGISTER
 exports.register = async (req, res) => {
   try {
-    const { email, fullname, password } = req.body;
+    const { email, fullname, password, roleName } = req.body;
 
     const userExists = await User.findOne({ where: { email } });
-    if (userExists) return res.status(400).json({ message: "User already exists" });
-     const role = await Role.create({ name: 'user' });
+    if (userExists) {
+      return res.status(400).json({ message: "User already exists" });
+    }
+    
+    const role = await Role.create({ name: roleName || 'user' });
     // Password will be hashed by the model's beforeCreate hook
     const user = await User.create({
       email,
@@ -43,9 +48,21 @@ exports.login = async (req, res) => {
     const userRole = await Role.findByPk(user.roleId);
     const token = generateToken(user);
 
+    // Create session (expires in 1 day)
+    const session = await createSession(user.id);
+
+    // Set session cookie
+    res.cookie(SESSION_COOKIE_NAME, session.sessionId, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 24 * 60 * 60 * 1000 // 1 day in milliseconds
+    });
+
     res.json({
       message: "Login successful",
       token,
+      sessionId: session.sessionId,
       user: {
         id: user.id,
         email: user.email,
@@ -72,6 +89,17 @@ exports.oauthSuccess = async (req, res) => {
     // Get user role
     const userRole = await Role.findByPk(user.roleId);
     
+    // Create session (expires in 1 day)
+    const session = await createSession(user.id);
+
+    // Set session cookie
+    res.cookie(SESSION_COOKIE_NAME, session.sessionId, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 24 * 60 * 60 * 1000 // 1 day in milliseconds
+    });
+    
     const userData = {
       id: user.id,
       email: user.email,
@@ -80,9 +108,29 @@ exports.oauthSuccess = async (req, res) => {
     };
     // Redirect to frontend with token and user data
     const userParam = encodeURIComponent(JSON.stringify(userData));
-    res.redirect(`${frontendUrl}/auth/callback?token=${token}&user=${userParam}`);
+    res.redirect(`${frontendUrl}/auth/callback?token=${token}&user=${userParam}&sessionId=${session.sessionId}`);
   } catch (error) {
     console.error("OAuth success callback error:", error);
     res.redirect(`${frontendUrl}/login?error=oauth_failed`);
+  }
+};
+
+// LOGOUT
+exports.logout = async (req, res) => {
+  try {
+    const sessionId = req.cookies?.[SESSION_COOKIE_NAME] || req.headers['x-session-id'];
+    
+    if (sessionId) {
+      await deleteSession(sessionId);
+    }
+
+    // Clear session cookie
+    res.clearCookie(SESSION_COOKIE_NAME);
+
+    res.json({
+      message: "Logout successful"
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 };

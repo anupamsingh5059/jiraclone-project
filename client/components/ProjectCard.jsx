@@ -5,21 +5,26 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription }
 import { Badge } from "./ui/Badge";
 import { 
   MoreVertical, 
-  Users, 
-  Calendar,
   ArrowUpRight,
-  Clock
+  Clock,
+  Key,
+  Folder,
+  User
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/**
+ * ProjectCard component
+ * @param {Object} project - The project object
+ * @param {Function} onClick - Click handler function
+ * @param {string} className - Additional CSS classes
+ */
 const ProjectCard = ({ 
   project, 
   onClick,
-  className,
-  index = 0
+  className
 }) => {
   const [isHovered, setIsHovered] = useState(false);
-
   const getStatusColor = (status) => {
     switch (status?.toLowerCase()) {
       case "active":
@@ -31,13 +36,6 @@ const ProjectCard = ({
       default:
         return "secondary";
     }
-  };
-
-  const getProgressColor = (progress) => {
-    if (progress >= 75) return "bg-progress-high";
-    if (progress >= 50) return "bg-progress-medium";
-    if (progress >= 25) return "bg-progress-low";
-    return "bg-progress-empty";
   };
 
   return (
@@ -54,12 +52,23 @@ const ProjectCard = ({
         <CardHeader>
           <div className="flex items-start justify-between">
             <div className="flex-1">
-              <CardTitle className="text-lg mb-1 group-hover:text-primary transition-colors">
+              <div className="flex items-center gap-2 mb-1">
+                <CardTitle className="text-lg group-hover:text-primary transition-colors">
                 {project.name || "Untitled Project"}
               </CardTitle>
-              <CardDescription className="line-clamp-2">
-                {project.description || "No description provided"}
+                {project.key && (
+                  <Badge variant="outline" className="text-xs">
+                    <Key size={12} className="mr-1" />
+                    {project.key}
+                  </Badge>
+                )}
+              </div>
+              {project.category && (
+                <CardDescription className="flex items-center gap-1 mt-1">
+                  <Folder size={14} />
+                  {project.category}
               </CardDescription>
+              )}
             </div>
             <button
               className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-accent"
@@ -72,46 +81,65 @@ const ProjectCard = ({
           </div>
         </CardHeader>
 
-        <CardContent className="flex-1">
-          {/* Status and Progress */}
-          <div className="flex items-center justify-between mb-4">
+        <CardContent className="flex-1 space-y-4">
+          {/* Status */}
+          <div className="flex items-center justify-between">
             <Badge variant={getStatusColor(project.status)}>
               {project.status || "Active"}
             </Badge>
+            {project.createdAt && (
             <div className="flex items-center space-x-2 text-xs text-muted-foreground">
               <Clock size={14} />
-              <span>{project.dueDate || "No due date"}</span>
+                <span>Created: {new Date(project.createdAt).toLocaleDateString()}</span>
             </div>
+            )}
           </div>
 
-          {/* Progress Bar */}
-          <div className="mb-4">
-            <div className="flex items-center justify-between text-xs mb-2">
-              <span className="text-muted-foreground font-medium">Progress</span>
-              <span className="text-muted-foreground">{project.progress || 0}%</span>
+          {/* Project Lead */}
+          {project.projectLead && (
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-muted-foreground">Project Lead</div>
+              <div className="flex items-center space-x-2">
+                <User size={16} className="text-muted-foreground" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium truncate">
+                    {project.projectLead.fullname || "Unknown"}
+                  </div>
+                  <div className="text-xs text-muted-foreground truncate">
+                    {project.projectLead.email}
+                  </div>
+                  {project.projectLead.Role && (
+                    <Badge variant="secondary" className="text-xs mt-1">
+                      {project.projectLead.Role.name}
+                    </Badge>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="w-full bg-secondary rounded-full h-2 overflow-hidden">
-              <div
-                className={cn(
-                  "h-full rounded-full transition-all duration-500",
-                  getProgressColor(project.progress || 0)
-                )}
-                style={{ width: `${project.progress || 0}%` }}
-              />
+          )}
+
+          {/* Project ID (for debugging, can be removed later) */}
+          {project.id && (
+            <div className="text-xs text-muted-foreground font-mono truncate">
+              ID: {project.id}
             </div>
-          </div>
+          )}
         </CardContent>
 
         <CardFooter className="flex items-center justify-between pt-4 border-t">
           <div className="flex items-center space-x-4 text-sm text-muted-foreground">
+            {project.category && (
             <div className="flex items-center space-x-1">
-              <Users size={16} />
-              <span>{project.members || 0}</span>
+                <Folder size={16} />
+                <span className="capitalize">{project.category}</span>
             </div>
+            )}
+            {project.key && (
             <div className="flex items-center space-x-1">
-              <Calendar size={16} />
-              <span>{project.tasks || 0} tasks</span>
+                <Key size={16} />
+                <span>{project.key}</span>
             </div>
+            )}
           </div>
           <div
             className={cn(

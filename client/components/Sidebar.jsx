@@ -64,8 +64,8 @@ const Sidebar = ({ user, onLogout, currentView, onViewChange }) => {
                 {menuItems
                   .filter((item) => {
                     // Filter items based on user role
-                    if (item.roles && user?.role) {
-                      return item.roles.includes(user.role);
+                    if (item.roles && user?.Role?.name) {
+                      return item.roles.includes(user?.Role?.name);
                     }
                     return true;
                   })

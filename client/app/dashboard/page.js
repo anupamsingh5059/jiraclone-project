@@ -107,7 +107,7 @@ export default function DashboardPage() {
     },
     {
       title: "Team Members",
-      value: new Set(projects.flatMap(p => Array(p.members).fill(p.id))).size || 12,
+      value: new Set(projects.flatMap(p => new Array(p.members).fill(p.id))).size || 12,
       change: "+3",
       trend: "up",
       icon: Users,

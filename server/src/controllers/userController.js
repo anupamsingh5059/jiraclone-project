@@ -3,9 +3,9 @@ const { User, Role } = require("../models");
 // Get all users (with pagination)
 exports.getAllUsers = async (req, res) => {
     try {
-      const page = Number.parseInt(req.query.page) || 1;
+      const offset = Number.parseInt(req.query.offset) || 0;
       const limit = Number.parseInt(req.query.limit) || 10;
-      const offset = (page - 1) * limit;
+      const page = Math.floor(offset / limit) + 1;
   
       const { count, rows: users } = await User.findAndCountAll({
         limit,
@@ -24,6 +24,7 @@ exports.getAllUsers = async (req, res) => {
         pagination: {
           page,
           limit,
+          offset,
           total: count,
           pages: Math.ceil(count / limit),
         },

@@ -1,4 +1,5 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+console.log("API_URL", API_URL);
 
 export const api = {
   async request(endpoint, options = {}) {
@@ -57,8 +58,16 @@ export const api = {
 
   // User management endpoints
   getAllUsers: (params = {}) => {
-    const queryParams = new URLSearchParams(params).toString();
-    return api.request(`/users?${queryParams}`);
+    // Convert page to offset if page is provided
+    const queryParams = { ...params };
+    if (queryParams.page !== undefined && queryParams.offset === undefined) {
+      const limit = queryParams.limit || 10;
+      queryParams.offset = (queryParams.page - 1) * limit;
+      delete queryParams.page;
+    }
+    const queryString = new URLSearchParams(queryParams).toString();
+    const endpoint = queryString ? `/users?${queryString}` : `/users`;
+    return api.request(endpoint);
   },
 
   getUserById: (id) => api.request(`/users/${id}`),
@@ -81,5 +90,26 @@ export const api = {
     }),
 
   getAllRoles: () => api.request("/roles"),
+
+  // Project endpoints
+  getAllProjects: (params = {}) => {
+    const queryParams = { ...params };
+    if (queryParams.page !== undefined && queryParams.offset === undefined) {
+      const limit = queryParams.limit || 10;
+      queryParams.offset = (queryParams.page - 1) * limit;
+      delete queryParams.page;
+    }
+    const queryString = new URLSearchParams(queryParams).toString();
+    const endpoint = queryString ? `/projects/getAllProjects?${queryString}` : `/projects/getAllProjects`;
+    return api.request(endpoint);
+  },
+
+  getProjectById: (id) => api.request(`/projects/${id}`),
+
+  createProject: (data) =>
+    api.request("/projects/createProject", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 };
 

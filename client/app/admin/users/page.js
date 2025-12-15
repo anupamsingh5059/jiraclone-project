@@ -9,6 +9,7 @@ import {
   deleteUser,
   clearError,
 } from "@/redux/slices/userSlice";
+import { registerUser, clearError as clearAuthError } from "@/redux/slices/authSlice";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
@@ -26,7 +27,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/Select";
+} from "@/components/ui/select"
 import { Badge } from "@/components/ui/Badge";
 import {
   Plus,
@@ -40,22 +41,25 @@ import {
 export default function UsersManagementPage() {
   const router = useRouter();
   const dispatch = useDispatch();
-  const { user: currentUser, isAuthenticated } = useSelector((state) => state.auth);
-  const { users, loading, error, pagination } = useSelector(
-    (state) => state.users
-  );
+  const { user: currentUser, isAuthenticated, loading: authLoading, error: authError } = useSelector((state) => state.auth);
+  const { users, loading, error, pagination } = useSelector((state) => state.users);
 
   const mountedRef = useRef(false);
   const [mounted, setMounted] = useState(false);
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [formData, setFormData] = useState({
     email: "",
     fullname: "",
-    password: "",
     roleName: "",
+  });
+  const [createFormData, setCreateFormData] = useState({
+    email: "",
+    fullname: "",
+    password: "",
+    roleName: "user",
   });
 
   // Handle client-side mounting
@@ -78,28 +82,28 @@ export default function UsersManagementPage() {
     }
 
     // Fetch initial data
-    dispatch(fetchUsers({ page: pagination.page }));
-  }, [mounted, isAuthenticated, currentUser, router, dispatch, pagination.page]);
+    if (currentUser?.role === "admin" || currentUser?.role === "manager") {
+      const offset = (pagination.page - 1) * pagination.limit;
+      dispatch(fetchUsers({ offset, limit: pagination.limit }));
+    }
+  }, [mounted, isAuthenticated, currentUser, router, dispatch, pagination.page, pagination.limit]);
 
   // Fetch users when pagination changes
   useEffect(() => {
     if (isAuthenticated && (currentUser?.role === "admin" || currentUser?.role === "manager")) {
-      dispatch(fetchUsers({ page: pagination.page }));
+      const offset = (pagination.page - 1) * pagination.limit;
+      dispatch(fetchUsers({ offset, limit: pagination.limit }));
     }
-  }, [pagination.page, dispatch, isAuthenticated, currentUser]);
+  }, [pagination.page, pagination.limit, dispatch, isAuthenticated, currentUser]);
 
-
-  const handleCreateUser = async () => {
-
-  };
 
   const handleEditUser = (user) => {
+    console.log("user", user);
     setSelectedUser(user);
     setFormData({
       email: user.email,
       fullname: user.fullname,
-      password: "",
-      roleName: user.Role?.name || "user",
+      roleName: user.Role?.name || "",
     });
     setIsEditDialogOpen(true);
   };
@@ -107,16 +111,40 @@ export default function UsersManagementPage() {
   const handleUpdateUser = async () => {
     try {
       const updateData = { ...formData };
-      if (!updateData.password) {
-        delete updateData.password;
-      }
-      await dispatch(updateUser({ id: selectedUser.id, userData: updateData })).unwrap();
+      console.log("updateData", updateData);
+      console.log("selectedUser", selectedUser);
+      await dispatch(updateUser({ id: selectedUser.id, userData: updateData }));
       setIsEditDialogOpen(false);
       setSelectedUser(null);
-      setFormData({ email: "", fullname: "", password: "", roleName: "user" });
-      dispatch(fetchUsers({ page: pagination.page }));
+      setFormData({ email: "", fullname: "", password: "", roleName: "" });
+      const offset = (pagination.page - 1) * pagination.limit;
+      dispatch(fetchUsers({ offset, limit: pagination.limit }));
     } catch (error) {
       console.error("Failed to update user:", error);
+    }
+  };
+
+  const handleCreateUser = async () => {
+    try {
+      const result = await dispatch(
+        registerUser({
+          email: createFormData.email,
+          fullname: createFormData.fullname,
+          password: createFormData.password,
+          roleName: createFormData.roleName,
+        })
+      );
+
+      if (registerUser.fulfilled.match(result)) {
+        setIsCreateDialogOpen(false);
+        setCreateFormData({ email: "", fullname: "", password: "", roleName: "" });
+        dispatch(clearAuthError());
+        const offset = (pagination.page - 1) * pagination.limit;
+        dispatch(fetchUsers({ offset, limit: pagination.limit }));
+        router.push("/admin/users");
+      }
+    } catch (error) {
+      console.error("Failed to create user:", error);
     }
   };
 
@@ -125,7 +153,8 @@ export default function UsersManagementPage() {
       await dispatch(deleteUser(selectedUser.id)).unwrap();
       setIsDeleteDialogOpen(false);
       setSelectedUser(null);
-      dispatch(fetchUsers({ page: pagination.page }));
+      const offset = (pagination.page - 1) * pagination.limit;
+      dispatch(fetchUsers({ offset, limit: pagination.limit }));
     } catch (error) {
       console.error("Failed to delete user:", error);
     }
@@ -140,6 +169,83 @@ export default function UsersManagementPage() {
       default:
         return "secondary";
     }
+  };
+
+  const renderUsersContent = () => {
+    if (loading) {
+      return (
+        <div className="flex items-center justify-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        </div>
+      );
+    }
+
+    if (users.length === 0) {
+      return (
+        <div className="text-center py-12">
+          <Users size={48} className="mx-auto text-muted-foreground mb-4" />
+          <p className="text-muted-foreground">No users found</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b">
+              <th className="text-left p-4 font-semibold">User</th>
+              <th className="text-left p-4 font-semibold">Role</th>
+              <th className="text-left p-4 font-semibold">Created</th>
+              <th className="text-right p-4 font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((user) => (
+              <tr key={user.id} className="border-b hover:bg-accent/50 transition-colors">
+                <td className="p-4">
+                  <div>
+                    <p className="font-medium">{user.fullname}</p>
+                    <p className="text-sm text-muted-foreground">{user.email}</p>
+                  </div>
+                </td>
+                <td className="p-4">
+                  <Badge variant={getRoleBadgeVariant(user.Role?.name)}>
+                    {user.Role?.name || "N/A"}
+                  </Badge>
+                </td>
+                <td className="p-4 text-sm text-muted-foreground">
+                  {new Date(user.createdAt).toLocaleDateString()}
+                </td>
+                <td className="p-4">
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={user.id === currentUser?.id}
+                      onClick={() => handleEditUser(user)}
+                    >
+                      <Edit size={16} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        setSelectedUser(user);
+                        setIsDeleteDialogOpen(true);
+                      }}
+                      disabled={user.id === currentUser?.id}
+                    >
+                      <Trash2 size={16} className="text-destructive" />
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
   };
 
   if (!mounted) {
@@ -188,21 +294,20 @@ export default function UsersManagementPage() {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
                     <Input
                       placeholder="Search by email or name..."
-                    //   value={filters.search}
-                    //   onChange={(e) => handleSearch(e.target.value)}
+                      // value={filters.search}
+                      // onChange={(e) => handleSearch(e.target.value)}
+                      type="text"
                       className="pl-10"
                     />
                   </div>
                 </div>
                 <Select 
-                // value={filters.role} 
-                // onValueChange={handleRoleFilter}
                 >
-                  <SelectTrigger className="w-full sm:w-[200px]">
+                  <SelectTrigger className="w-full sm:w-[200px] size='sm'">
                     <SelectValue placeholder="Filter by role" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All Roles</SelectItem>
+                    <SelectItem value="all">All Roles</SelectItem>
                     <SelectItem value="admin">Admin</SelectItem>
                     <SelectItem value="manager">Manager</SelectItem>
                     <SelectItem value="user">User</SelectItem>
@@ -235,72 +340,7 @@ export default function UsersManagementPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {loading ? (
-                <div className="flex items-center justify-center py-12">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                </div>
-              ) : users.length === 0 ? (
-                <div className="text-center py-12">
-                  <Users size={48} className="mx-auto text-muted-foreground mb-4" />
-                  <p className="text-muted-foreground">No users found</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="text-left p-4 font-semibold">User</th>
-                        <th className="text-left p-4 font-semibold">Role</th>
-                        <th className="text-left p-4 font-semibold">Status</th>
-                        <th className="text-left p-4 font-semibold">Created</th>
-                        <th className="text-right p-4 font-semibold">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {users.map((user) => (
-                        <tr key={user.id} className="border-b hover:bg-accent/50 transition-colors">
-                          <td className="p-4">
-                            <div>
-                              <p className="font-medium">{user.fullname}</p>
-                              <p className="text-sm text-muted-foreground">{user.email}</p>
-                            </div>
-                          </td>
-                          <td className="p-4">
-                            <Badge variant={getRoleBadgeVariant(user.Role?.name)}>
-                              {user.Role?.name || "N/A"}
-                            </Badge>
-                          </td>
-                          <td className="p-4 text-sm text-muted-foreground">
-                            {new Date(user.createdAt).toLocaleDateString()}
-                          </td>
-                          <td className="p-4">
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleEditUser(user)}
-                              >
-                                <Edit size={16} />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => {
-                                  setSelectedUser(user);
-                                  setIsDeleteDialogOpen(true);
-                                }}
-                                disabled={user.id === currentUser?.id}
-                              >
-                                <Trash2 size={16} className="text-destructive" />
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {renderUsersContent()}
 
               {/* Pagination */}
               {pagination.pages > 1 && (
@@ -312,7 +352,11 @@ export default function UsersManagementPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => dispatch(fetchUsers({ page: pagination.page - 1 }))}
+                      onClick={() => {
+                        const newPage = pagination.page - 1;
+                        const offset = (newPage - 1) * pagination.limit;
+                        dispatch(fetchUsers({ offset, limit: pagination.limit }));
+                      }}
                       disabled={pagination.page === 1 || loading}
                     >
                       Previous
@@ -320,7 +364,11 @@ export default function UsersManagementPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => dispatch(fetchUsers({ page: pagination.page + 1 }))}
+                      onClick={() => {
+                        const newPage = pagination.page + 1;
+                        const offset = (newPage - 1) * pagination.limit;
+                        dispatch(fetchUsers({ offset, limit: pagination.limit }));
+                      }}
                       disabled={pagination.page === pagination.pages || loading}
                     >
                       Next
@@ -333,49 +381,66 @@ export default function UsersManagementPage() {
       </main>
 
       {/* Create User Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+      <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
+        setIsCreateDialogOpen(open);
+        if (!open) {
+          dispatch(clearAuthError());
+          setCreateFormData({ email: "", fullname: "", password: "", roleName: "user" });
+        }
+      }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create New User</DialogTitle>
+            <DialogTitle>Create User</DialogTitle>
             <DialogDescription>
-              Add a new user to the system. All fields are required.
+              Create a new user account. A password is required for the user to log in.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
+            {authError && (
+              <div className="p-4 rounded-lg bg-error-bg border-l-4 border-error animate-in slide-in-from-top-2">
+                <p className="text-sm text-error-foreground font-medium">{authError}</p>
+              </div>
+            )}
             <div>
-              <label className="text-sm font-medium mb-2 block text-gray-900 dark:text-gray-100">Email</label>
+              <label htmlFor="create-user-email" className="text-sm font-medium mb-2 block text-foreground">Email</label>
               <Input
+                id="create-user-email"
                 type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                value={createFormData.email}
+                onChange={(e) => setCreateFormData({ ...createFormData, email: e.target.value })}
                 placeholder="user@example.com"
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block text-gray-900 dark:text-gray-100">Full Name</label>
+              <label htmlFor="create-user-fullname" className="text-sm font-medium mb-2 block text-foreground">Full Name</label>
               <Input
-                value={formData.fullname}
-                onChange={(e) => setFormData({ ...formData, fullname: e.target.value })}
+                id="create-user-fullname"
+                type="text"
+                value={createFormData.fullname}
+                onChange={(e) => setCreateFormData({ ...createFormData, fullname: e.target.value })}
                 placeholder="John Doe"
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block text-gray-900 dark:text-gray-100">Password</label>
+              <label htmlFor="create-user-password" className="text-sm font-medium mb-2 block text-foreground">Password</label>
               <Input
+                id="create-user-password"
                 type="password"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                placeholder="Minimum 6 characters"
+                value={createFormData.password}
+                onChange={(e) => setCreateFormData({ ...createFormData, password: e.target.value })}
+                placeholder="Enter password"
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block text-gray-900 dark:text-gray-100">Role</label>
-              <Select
-                value={formData.roleName}
-                onValueChange={(value) => setFormData({ ...formData, roleName: value })}
+              <label htmlFor="create-user-role" className="text-sm font-medium mb-2 block text-foreground">
+                Role
+              </label>
+              <Select 
+                value={createFormData.roleName} 
+                onValueChange={(value) => setCreateFormData({ ...createFormData, roleName: value })}
               >
-                <SelectTrigger>
-                  <SelectValue />
+                <SelectTrigger id="create-user-role" className="w-full" size="sm">
+                  <SelectValue placeholder="Select a role" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="user">User</SelectItem>
@@ -389,8 +454,8 @@ export default function UsersManagementPage() {
             <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleCreateUser} disabled={loading}>
-              {loading ? "Creating..." : "Create User"}
+            <Button onClick={handleCreateUser} disabled={authLoading || loading}>
+              {authLoading || loading ? "Creating..." : "Create User"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -407,36 +472,40 @@ export default function UsersManagementPage() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div>
-              <label className="text-sm font-medium mb-2 block text-gray-900 dark:text-gray-100">Email</label>
+              <label htmlFor="edit-user-email" className="text-sm font-medium mb-2 block text-foreground">Email</label>
               <Input
+                id="edit-user-email"
+                label="Email"
                 type="email"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block text-gray-900 dark:text-gray-100">Full Name</label>
+              <label htmlFor="edit-user-fullname" className="text-sm font-medium mb-2 block text-foreground">Full Name</label>
               <Input
+                id="edit-user-fullname"
+                type="text"
                 value={formData.fullname}
                 onChange={(e) => setFormData({ ...formData, fullname: e.target.value })}
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block text-gray-900 dark:text-gray-100">Role</label>
-              <Select
-                value={formData.roleName}
-                onValueChange={(value) => setFormData({ ...formData, roleName: value })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
+              <label htmlFor="edit-user-role" className="text-sm font-medium mb-2 block text-foreground">
+                Role
+              </label>
+              <Select value={formData.roleName} onValueChange={(value) => setFormData({ ...formData, roleName: value })}>
+                <SelectTrigger id="edit-user-role" className="w-full" size="sm">
+                  <SelectValue placeholder="Select a role" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="user">User</SelectItem>
-                  <SelectItem value="manager">Manager</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
+                  <SelectItem value="manager">Manager</SelectItem>
+                  <SelectItem value="user">User</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>

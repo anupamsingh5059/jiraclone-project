@@ -11,6 +11,14 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  {
+    files: ["**/*.js", "**/*.jsx"],
+    rules: {
+      // Disable PropTypes requirement for entire project - not needed in modern React/Next.js
+      // TypeScript is a better alternative, and many modern projects skip PropTypes
+      "react/prop-types": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

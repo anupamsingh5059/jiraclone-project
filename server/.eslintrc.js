@@ -7,7 +7,7 @@ module.exports = {
   extends: ['eslint:recommended'],
   parserOptions: {
     ecmaVersion: 2022,
-    sourceType: 'module'
+    sourceType: 'script'
   },
   rules: {
     'no-console': 'off',

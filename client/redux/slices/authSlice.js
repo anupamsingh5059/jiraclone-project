@@ -3,7 +3,8 @@ import { api } from "../api";
 
 // Load initial state from localStorage
 const getInitialState = () => {
-  if (typeof window === "undefined") {
+  // Check if we're in the browser (localStorage is only available client-side)
+  if (globalThis.window === undefined) {
     return {
       user: null,
       token: null,
@@ -35,17 +36,18 @@ export const registerUser = createAsyncThunk(
       const user = response.user || {
         email: credentials.email,
         fullname: credentials.fullname,
-        role: null,
+        role: response.user?.Role?.name || credentials.roleName || null,
       };
 
-      // Store token and user in localStorage
-      if (typeof window !== "undefined") {
+      // Only store token and user in localStorage if token is present (regular registration)
+      // Admin user creation doesn't return a token
+      if (response.token && globalThis.window !== undefined) {
         localStorage.setItem("token", response.token);
         localStorage.setItem("user", JSON.stringify(user));
       }
 
       return {
-        token: response.token,
+        token: response.token || null,
         user,
       };
     } catch (error) {
@@ -61,7 +63,7 @@ export const loginUser = createAsyncThunk(
       const response = await api.login(credentials);
       
       // Store token and user in localStorage
-      if (typeof window !== "undefined") {
+      if (globalThis.window !== undefined) {
         localStorage.setItem("token", response.token);
         if (response.user) {
           localStorage.setItem("user", JSON.stringify(response.user));
@@ -89,7 +91,7 @@ const authSlice = createSlice({
       state.isAuthenticated = false;
       state.error = null;
       
-      if (typeof window !== "undefined") {
+      if (globalThis.window !== undefined) {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
       }
@@ -102,7 +104,7 @@ const authSlice = createSlice({
       state.token = action.payload.token;
       state.isAuthenticated = true;
       
-      if (typeof window !== "undefined") {
+      if (globalThis.window !== undefined) {
         localStorage.setItem("token", action.payload.token);
         localStorage.setItem("user", JSON.stringify(action.payload.user));
       }

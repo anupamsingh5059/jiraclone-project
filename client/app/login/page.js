@@ -77,7 +77,7 @@ export default function LoginPage() {
                 value={formData.email}
                 onChange={handleChange}
                 required
-                error={error && error.includes("email") ? error : null}
+                error={error?.includes("email") ? error : null}
               />
 
               <Input
@@ -88,7 +88,7 @@ export default function LoginPage() {
                 value={formData.password}
                 onChange={handleChange}
                 required
-                error={error && error.includes("password") ? error : null}
+                error={error?.includes("password") ? error : null}
               />
 
               <div className="flex items-center justify-between text-sm">

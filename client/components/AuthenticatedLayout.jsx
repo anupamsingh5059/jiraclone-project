@@ -12,7 +12,7 @@ export default function AuthenticatedLayout({ children }) {
   const router = useRouter();
   const pathname = usePathname();
   const dispatch = useDispatch();
-  const { user, isAuthenticated } = useSelector((state) => state.auth);
+  const { user } = useSelector((state) => state.auth);
   const [mounted, setMounted] = useState(false);
   const mountedRef = useRef(false);
 
@@ -27,16 +27,19 @@ export default function AuthenticatedLayout({ children }) {
   }, []);
 
   // Derive currentView from pathname
-  const currentView = pathname?.startsWith("/dashboard") ? "dashboard"
-    : pathname?.startsWith("/projects") ? "projects"
-    : pathname?.startsWith("/team") ? "team"
-    : pathname?.startsWith("/admin") ? "admin"
-    : pathname?.startsWith("/settings") ? "settings"
-    : "dashboard";
+  const getCurrentView = () => {
+    if (pathname?.startsWith("/dashboard")) return "dashboard";
+    if (pathname?.startsWith("/projects")) return "projects";
+    if (pathname?.startsWith("/team")) return "team";
+    if (pathname?.startsWith("/admin")) return "admin";
+    if (pathname?.startsWith("/settings")) return "settings";
+    return "projects";
+  };
+  
+  const currentView = getCurrentView();
 
   // Handle view change from Sidebar
   const handleViewChange = (view) => {
-    setCurrentView(view);
     switch (view) {
       case "dashboard":
         router.push("/dashboard");

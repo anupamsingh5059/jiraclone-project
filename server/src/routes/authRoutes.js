@@ -1,13 +1,14 @@
 const express = require("express");
 const router = express.Router();
 const passport = require("passport");
-const { register, login, oauthSuccess } = require("../controllers/authController");
+const { register, login, logout, oauthSuccess } = require("../controllers/authController");
 
 const failureRedirect = `${process.env.FRONTEND_URL}/login?error=oauth_failed`;
 
 // LOCAL
 router.post("/auth/register", register);
 router.post("/auth/login", login);
+router.post("/auth/logout", logout);
 
 // GOOGLE OAUTH
 router.get("/auth/google", passport.authenticate("google", { scope: ["email", "profile"] }));
