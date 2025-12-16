@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "./ui/Card";
-import { Badge } from "./ui/Badge";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "../ui/Card";
+import { Badge } from "../ui/Badge";
 import { 
   MoreVertical, 
   ArrowUpRight,
@@ -16,8 +16,15 @@ import { cn } from "@/lib/utils";
 /**
  * ProjectCard component
  * @param {Object} project - The project object
- * @param {Function} onClick - Click handler function
- * @param {string} className - Additional CSS classes
+ * @param {string} [project.id] - Project ID
+ * @param {string} [project.name] - Project name
+ * @param {string} [project.key] - Project key
+ * @param {string} [project.category] - Project category
+ * @param {string} [project.status] - Project status
+ * @param {string} [project.createdAt] - Creation date
+ * @param {Object} [project.projectLead] - Project lead information
+ * @param {Function} [onClick] - Click handler function
+ * @param {string} [className] - Additional CSS classes
  */
 const ProjectCard = ({ 
   project, 
@@ -162,3 +169,4 @@ const ProjectCard = ({
 };
 
 export default ProjectCard;
+

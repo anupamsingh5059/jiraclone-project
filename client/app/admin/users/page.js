@@ -11,32 +11,13 @@ import {
 } from "@/redux/slices/userSlice";
 import { registerUser, clearError as clearAuthError } from "@/redux/slices/authSlice";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/Dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Badge } from "@/components/ui/Badge";
-import {
-  Plus,
-  Search,
-  Edit,
-  Trash2,
-  Users,
-  Shield,
-} from "lucide-react";
+import { Edit, Trash2, Users, Shield, UserPlus } from "lucide-react";
+import Pagination from "@/components/admin/Pagination";
+import UserDialog from "@/components/admin/UserDialog";
+import DeleteDialog from "@/components/admin/DeleteDialog";
+import SearchAndFilterBar from "@/components/common/SearchAndFilterBar";
 
 export default function UsersManagementPage() {
   const router = useRouter();
@@ -46,21 +27,12 @@ export default function UsersManagementPage() {
 
   const mountedRef = useRef(false);
   const [mounted, setMounted] = useState(false);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
-  const [formData, setFormData] = useState({
-    email: "",
-    fullname: "",
-    roleName: "",
-  });
-  const [createFormData, setCreateFormData] = useState({
-    email: "",
-    fullname: "",
-    password: "",
-    roleName: "user",
-  });
+  const [dialogMode, setDialogMode] = useState("create");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
 
   // Handle client-side mounting
   useEffect(() => {
@@ -72,7 +44,6 @@ export default function UsersManagementPage() {
     }
   }, []);
 
-  // Check if user has admin/manager role
   useEffect(() => {
     if (!mounted) return;
 
@@ -81,8 +52,7 @@ export default function UsersManagementPage() {
       return;
     }
 
-    // Fetch initial data
-    if (currentUser?.role === "admin" || currentUser?.role === "manager") {
+    if (["admin", "manager"].includes(currentUser?.role)) {
       const offset = (pagination.page - 1) * pagination.limit;
       dispatch(fetchUsers({ offset, limit: pagination.limit }));
     }
@@ -97,55 +67,50 @@ export default function UsersManagementPage() {
   }, [pagination.page, pagination.limit, dispatch, isAuthenticated, currentUser]);
 
 
-  const handleEditUser = (user) => {
-    console.log("user", user);
+  const handleOpenUserDialog = (mode, user = null) => {
+    setDialogMode(mode);
     setSelectedUser(user);
-    setFormData({
-      email: user.email,
-      fullname: user.fullname,
-      roleName: user.Role?.name || "",
-    });
-    setIsEditDialogOpen(true);
+    setIsUserDialogOpen(true);
   };
 
-  const handleUpdateUser = async () => {
+  const handleSaveUser = async (formData) => {
     try {
-      const updateData = { ...formData };
-      console.log("updateData", updateData);
-      console.log("selectedUser", selectedUser);
-      await dispatch(updateUser({ id: selectedUser.id, userData: updateData }));
-      setIsEditDialogOpen(false);
-      setSelectedUser(null);
-      setFormData({ email: "", fullname: "", password: "", roleName: "" });
+      if (dialogMode === "edit") {
+        const updateData = {
+          email: formData.email,
+          fullname: formData.fullname,
+          roleName: formData.roleName,
+        };
+        await dispatch(updateUser({ id: selectedUser.id, userData: updateData }));
+        setIsUserDialogOpen(false);
+        setSelectedUser(null);
+      } else {
+        const result = await dispatch(
+          registerUser({
+            email: formData.email,
+            fullname: formData.fullname,
+            password: formData.password,
+            roleName: formData.roleName,
+          })
+        );
+
+        if (registerUser.fulfilled.match(result)) {
+          setIsUserDialogOpen(false);
+          dispatch(clearAuthError());
+        }
+      }
+
+      // Refresh users list
       const offset = (pagination.page - 1) * pagination.limit;
       dispatch(fetchUsers({ offset, limit: pagination.limit }));
     } catch (error) {
-      console.error("Failed to update user:", error);
+      console.error(`Failed to ${dialogMode} user:`, error);
     }
   };
 
-  const handleCreateUser = async () => {
-    try {
-      const result = await dispatch(
-        registerUser({
-          email: createFormData.email,
-          fullname: createFormData.fullname,
-          password: createFormData.password,
-          roleName: createFormData.roleName,
-        })
-      );
-
-      if (registerUser.fulfilled.match(result)) {
-        setIsCreateDialogOpen(false);
-        setCreateFormData({ email: "", fullname: "", password: "", roleName: "" });
-        dispatch(clearAuthError());
-        const offset = (pagination.page - 1) * pagination.limit;
-        dispatch(fetchUsers({ offset, limit: pagination.limit }));
-        router.push("/admin/users");
-      }
-    } catch (error) {
-      console.error("Failed to create user:", error);
-    }
+  const handlePageChange = (newPage) => {
+    const offset = (newPage - 1) * pagination.limit;
+    dispatch(fetchUsers({ offset, limit: pagination.limit }));
   };
 
   const handleDeleteUser = async () => {
@@ -194,10 +159,10 @@ export default function UsersManagementPage() {
         <table className="w-full">
           <thead>
             <tr className="border-b">
-              <th className="text-left p-4 font-semibold">User</th>
-              <th className="text-left p-4 font-semibold">Role</th>
-              <th className="text-left p-4 font-semibold">Created</th>
-              <th className="text-right p-4 font-semibold">Actions</th>
+              <th scope="col" className="text-left p-4 font-semibold">User</th>
+              <th scope="col" className="text-left p-4 font-semibold">Role</th>
+              <th scope="col" className="text-left p-4 font-semibold">Created</th>
+              <th scope="col" className="text-right p-4 font-semibold">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -223,7 +188,7 @@ export default function UsersManagementPage() {
                       variant="ghost"
                       size="icon"
                       disabled={user.id === currentUser?.id}
-                      onClick={() => handleEditUser(user)}
+                      onClick={() => handleOpenUserDialog("edit", user)}
                     >
                       <Edit size={16} />
                     </Button>
@@ -266,56 +231,43 @@ export default function UsersManagementPage() {
   return (
     <>
       <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-8">
-          {/* Header */}
-          <div className="mb-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-3xl font-bold flex items-center gap-2">
-                  <Shield className="text-primary" size={32} />
-                  User Management
-                </h1>
-                <p className="text-muted-foreground mt-2">
-                  Manage users, roles, and permissions
-                </p>
-              </div>
-              <Button onClick={() => setIsCreateDialogOpen(true)}>
-                <Plus size={18} className="mr-2" />
-                Create User
-              </Button>
-            </div>
-          </div>
+      <div className="mb-8">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold flex items-center gap-2">
+             <Shield className="text-primary" size={32} />
+            User Management
+          </h1>
+            <p className="text-muted-foreground mt-2">Manage users, roles, and permissions</p>
+        </div>
+      </div>
+    </div>
 
-          {/* Filters */}
-          <Card className="mb-6">
-            <CardContent className="p-4">
-              <div className="flex flex-col sm:flex-row gap-4">
-                <div className="flex-1">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
-                    <Input
-                      placeholder="Search by email or name..."
-                      // value={filters.search}
-                      // onChange={(e) => handleSearch(e.target.value)}
-                      type="text"
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <Select 
-                >
-                  <SelectTrigger className="w-full sm:w-[200px] size='sm'">
-                    <SelectValue placeholder="Filter by role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Roles</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                    <SelectItem value="manager">Manager</SelectItem>
-                    <SelectItem value="user">User</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
+              <SearchAndFilterBar
+                searchValue={searchQuery}
+                onSearchChange={(e) => setSearchQuery(e.target.value)}
+                searchPlaceholder="Search by email or name..."
+                showFilter={false}
+                showSelect={true}
+                selectValue={roleFilter}
+                onSelectChange={setRoleFilter}
+                selectPlaceholder="Filter by role"
+                selectOptions={[
+                  { value: "all", label: "All Roles" },
+                  { value: "admin", label: "Admin" },
+                  { value: "manager", label: "Manager" },
+                  { value: "user", label: "User" },
+                ]}
+                actionButtons={[
+                  {
+                    icon: UserPlus,
+                    label: "Create User",
+                    onClick: () => handleOpenUserDialog("create"),
+                    variant: "default",
+                  },
+                ]}
+              />
+
 
           {/* Error Message */}
           {error && (
@@ -342,201 +294,34 @@ export default function UsersManagementPage() {
             <CardContent>
               {renderUsersContent()}
 
-              {/* Pagination */}
-              {pagination.pages > 1 && (
-                <div className="flex items-center justify-between mt-6">
-                  <p className="text-sm text-muted-foreground">
-                    Page {pagination.page} of {pagination.pages}
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const newPage = pagination.page - 1;
-                        const offset = (newPage - 1) * pagination.limit;
-                        dispatch(fetchUsers({ offset, limit: pagination.limit }));
-                      }}
-                      disabled={pagination.page === 1 || loading}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const newPage = pagination.page + 1;
-                        const offset = (newPage - 1) * pagination.limit;
-                        dispatch(fetchUsers({ offset, limit: pagination.limit }));
-                      }}
-                      disabled={pagination.page === pagination.pages || loading}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <Pagination
+                pagination={pagination}
+                loading={loading}
+                onPageChange={handlePageChange}
+              />
             </CardContent>
           </Card>
       </main>
 
-      {/* Create User Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
-        setIsCreateDialogOpen(open);
-        if (!open) {
-          dispatch(clearAuthError());
-          setCreateFormData({ email: "", fullname: "", password: "", roleName: "user" });
-        }
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create User</DialogTitle>
-            <DialogDescription>
-              Create a new user account. A password is required for the user to log in.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            {authError && (
-              <div className="p-4 rounded-lg bg-error-bg border-l-4 border-error animate-in slide-in-from-top-2">
-                <p className="text-sm text-error-foreground font-medium">{authError}</p>
-              </div>
-            )}
-            <div>
-              <label htmlFor="create-user-email" className="text-sm font-medium mb-2 block text-foreground">Email</label>
-              <Input
-                id="create-user-email"
-                type="email"
-                value={createFormData.email}
-                onChange={(e) => setCreateFormData({ ...createFormData, email: e.target.value })}
-                placeholder="user@example.com"
-              />
-            </div>
-            <div>
-              <label htmlFor="create-user-fullname" className="text-sm font-medium mb-2 block text-foreground">Full Name</label>
-              <Input
-                id="create-user-fullname"
-                type="text"
-                value={createFormData.fullname}
-                onChange={(e) => setCreateFormData({ ...createFormData, fullname: e.target.value })}
-                placeholder="John Doe"
-              />
-            </div>
-            <div>
-              <label htmlFor="create-user-password" className="text-sm font-medium mb-2 block text-foreground">Password</label>
-              <Input
-                id="create-user-password"
-                type="password"
-                value={createFormData.password}
-                onChange={(e) => setCreateFormData({ ...createFormData, password: e.target.value })}
-                placeholder="Enter password"
-              />
-            </div>
-            <div>
-              <label htmlFor="create-user-role" className="text-sm font-medium mb-2 block text-foreground">
-                Role
-              </label>
-              <Select 
-                value={createFormData.roleName} 
-                onValueChange={(value) => setCreateFormData({ ...createFormData, roleName: value })}
-              >
-                <SelectTrigger id="create-user-role" className="w-full" size="sm">
-                  <SelectValue placeholder="Select a role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="user">User</SelectItem>
-                  <SelectItem value="manager">Manager</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleCreateUser} disabled={authLoading || loading}>
-              {authLoading || loading ? "Creating..." : "Create User"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <UserDialog
+        open={isUserDialogOpen}
+        onOpenChange={setIsUserDialogOpen}
+        mode={dialogMode}
+        user={selectedUser}
+        loading={loading || authLoading}
+        error={authError}
+        onSubmit={handleSaveUser}
+        onClearError={() => dispatch(clearAuthError())}
+      />
 
-      {/* Edit User Dialog */}
-      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit User</DialogTitle>
-            <DialogDescription>
-              Update user information. Leave password empty to keep current password.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <label htmlFor="edit-user-email" className="text-sm font-medium mb-2 block text-foreground">Email</label>
-              <Input
-                id="edit-user-email"
-                label="Email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="edit-user-fullname" className="text-sm font-medium mb-2 block text-foreground">Full Name</label>
-              <Input
-                id="edit-user-fullname"
-                type="text"
-                value={formData.fullname}
-                onChange={(e) => setFormData({ ...formData, fullname: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="edit-user-role" className="text-sm font-medium mb-2 block text-foreground">
-                Role
-              </label>
-              <Select value={formData.roleName} onValueChange={(value) => setFormData({ ...formData, roleName: value })}>
-                <SelectTrigger id="edit-user-role" className="w-full" size="sm">
-                  <SelectValue placeholder="Select a role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="admin">Admin</SelectItem>
-                  <SelectItem value="manager">Manager</SelectItem>
-                  <SelectItem value="user">User</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleUpdateUser} disabled={loading}>
-              {loading ? "Updating..." : "Update User"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete User Dialog */}
-      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete User</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete {selectedUser?.fullname}? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDeleteUser} disabled={loading}>
-              {loading ? "Deleting..." : "Delete User"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteDialog
+        open={isDeleteDialogOpen}
+        onOpenChange={setIsDeleteDialogOpen}
+        title="Delete User"
+        itemName={selectedUser?.fullname}
+        loading={loading}
+        onConfirm={handleDeleteUser}
+      />
     </>
   );
 }

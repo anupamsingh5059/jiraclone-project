@@ -29,7 +29,7 @@ const getInitialState = () => {
 
 // Async thunks
 export const registerUser = createAsyncThunk(
-  "/register",
+  "auth/register",
   async (credentials, { rejectWithValue }) => {
     try {
       const response = await api.register(credentials);
@@ -57,7 +57,7 @@ export const registerUser = createAsyncThunk(
 );
 
 export const loginUser = createAsyncThunk(
-  "/login",
+  "auth/login",
   async (credentials, { rejectWithValue }) => {
     try {
       const response = await api.login(credentials);
@@ -103,6 +103,8 @@ const authSlice = createSlice({
       state.user = action.payload.user;
       state.token = action.payload.token;
       state.isAuthenticated = true;
+      state.loading = false;
+      state.error = null;
       
       if (globalThis.window !== undefined) {
         localStorage.setItem("token", action.payload.token);

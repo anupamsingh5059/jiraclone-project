@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardContent } from "./ui/Card";
+import { Card, CardContent } from "../ui/Card";
 import { cn } from "@/lib/utils";
 
 const StatCard = ({ 
@@ -56,3 +56,4 @@ const StatCard = ({
 };
 
 export default StatCard;
+

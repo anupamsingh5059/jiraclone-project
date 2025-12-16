@@ -9,10 +9,25 @@ const { initModels, syncDatabase } = require("./models/index.js");
 const app = express();
 
 const corsOptions = {
-  origin: "http://localhost:3001",
+  origin: function (origin, callback) {
+    // Allow requests with no origin (like mobile apps or curl requests)
+    if (!origin) return callback(null, true);
+    
+    const allowedOrigins = [
+      "http://localhost:3001",
+      "http://localhost:3000",
+    ];
+    
+    if (allowedOrigins.indexOf(origin) !== -1 || process.env.NODE_ENV !== "production") {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  },
   credentials: true,
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  exposedHeaders: ["Content-Range", "X-Content-Range"],
 };
 
 app.use(cors(corsOptions));
@@ -59,10 +74,12 @@ try {
   const authRoutes = require("./routes/authRoutes.js");
   const userRoutes = require("./routes/userRoutes.js");
   const projectRoutes = require("./routes/projectRoutes.js");
+  const taskRoutes = require("./routes/taskRoutes.js");
 
   app.use("/api", authRoutes);
   app.use("/api", userRoutes);
   app.use("/api", projectRoutes);
+  app.use("/api", taskRoutes);
 
   /* =======================
      ERROR HANDLER (LAST)

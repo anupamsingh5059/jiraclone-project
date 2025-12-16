@@ -1,9 +1,19 @@
 const jwt = require("jsonwebtoken");
 
-module.exports = function generateToken(user) {
+/**
+ * Generates a JWT token with the provided payload
+ * @param {Object} payload - The payload to encode in the token
+ * @param {Object} options - Optional configuration (expiresIn, etc.)
+ * @returns {string} The signed JWT token
+ */
+module.exports = function generateToken(payload, options = {}) {
+  const defaultOptions = {
+    expiresIn: options.expiresIn || "7d",
+  };
+
   return jwt.sign(
-    { id: user.id, email: user.email },
+    payload,
     process.env.JWT_SECRET,
-    { expiresIn: "7d" }
+    defaultOptions
   );
 };

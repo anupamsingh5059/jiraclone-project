@@ -46,7 +46,7 @@ exports.login = async (req, res) => {
     if (!match) return res.status(400).json({ message: "Invalid credentials" });
     
     const userRole = await Role.findByPk(user.roleId);
-    const token = generateToken(user);
+    const token = generateToken({ id: user.id, email: user.email });
 
     // Create session (expires in 1 day)
     const session = await createSession(user.id);
@@ -84,7 +84,7 @@ exports.oauthSuccess = async (req, res) => {
     }
 
     const user = req.user;
-    const token = generateToken(user);
+    const token = generateToken({ id: user.id, email: user.email }, { expiresIn: "1d" });
     
     // Get user role
     const userRole = await Role.findByPk(user.roleId);

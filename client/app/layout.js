@@ -1,7 +1,8 @@
 import { Geist, Geist_Mono } from "next/font/google";
+import PropTypes from "prop-types";
 import "./globals.css";
 import Providers from "@/components/Providers";
-import AuthenticatedLayout from "@/components/AuthenticatedLayout";
+import AuthenticatedLayout from "@/components/layout/AuthenticatedLayout";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -37,3 +38,7 @@ export default function RootLayout({ children }) {
     </html>
   );
 }
+
+RootLayout.propTypes = {
+  children: PropTypes.node.isRequired,
+};

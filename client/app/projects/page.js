@@ -1,24 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useSelector, useDispatch } from "react-redux";
-import ProjectsTable from "@/components/ProjectsTable";
-import SearchInput from "@/components/SearchInput";
-import CreateProjectModal from "@/components/CreateProjectModal";
+import ProjectsTable from "@/components/projects/ProjectsTable";
+import SearchAndFilterBar from "@/components/common/SearchAndFilterBar";
+import CreateProjectModal from "@/components/projects/CreateProjectModal";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle, CardDescription } from "@/components/ui/Card";
 import { 
   Plus, 
-  FolderKanban,
-  Filter
+  FolderKanban
 } from "lucide-react";
 import { fetchProjects } from "@/redux/slices/projectSlice";
 
 export default function ProjectsPage() {
-  const router = useRouter();
   const dispatch = useDispatch();
-  const { isAuthenticated, user } = useSelector((state) => state.auth);
+  const { user, isAuthenticated, authLoading } = useSelector((state) => state.auth);
   const { projects, loading } = useSelector((state) => state.projects);
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -27,12 +24,10 @@ export default function ProjectsPage() {
   const canCreateProject = user?.role === "admin" || user?.role === "manager";
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !authLoading) {
       dispatch(fetchProjects({ limit: 100 }));
-    } else {
-      router.push("/login");
     }
-  }, [isAuthenticated, router, dispatch]);
+  }, [dispatch, isAuthenticated, authLoading]);
 
   const handleCreateProject = () => {
     if (canCreateProject) {
@@ -41,7 +36,6 @@ export default function ProjectsPage() {
   };
 
   const handleProjectCreated = () => {
-    // Refetch projects after creation (Redux will update automatically)
     dispatch(fetchProjects({ limit: 100 }));
   };
 
@@ -91,59 +85,12 @@ export default function ProjectsPage() {
     }
 
     return (
-      <ProjectsTable
-        projects={filteredProjects}
-        onRowClick={(project) => {
-                console.log("Project clicked:", project.id);
-              }}
-            />
+      <ProjectsTable projects={filteredProjects} />
     );
   };
 
-  if (!isAuthenticated) {
-    return null;
-  }
-
   return (
     <>
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border shadow-sm shrink-0">
-        <div className="px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex-1 max-w-2xl">
-              <SearchInput
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search projects..."
-                className="w-full"
-              />
-            </div>
-            <div className="flex items-center space-x-3 ml-4">
-              <Button
-                variant="outline"
-                size="sm"
-                className="flex items-center gap-2"
-              >
-                <Filter size={18} />
-                <span>Filter</span>
-              </Button>
-              {canCreateProject && (
-                <Button
-                  variant="default"
-                  size="sm"
-                  onClick={handleCreateProject}
-                  className="flex items-center gap-2"
-                >
-                  <Plus size={18} />
-                  <span>New Project</span>
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
       <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header Section */}
         <div className="mb-8">
@@ -162,6 +109,23 @@ export default function ProjectsPage() {
             </p>
           </div>
         </div>
+
+      <SearchAndFilterBar
+        searchValue={searchQuery}
+        onSearchChange={(e) => setSearchQuery(e.target.value)}
+        searchPlaceholder="Search projects..."
+        showFilter={true}
+        onFilterClick={() => {}}
+        actionButtons={[
+                {
+                  icon: Plus,
+                  label: "New Project",
+                  onClick: handleCreateProject,
+                  variant: "default",
+                },
+              ]
+        }
+      />
 
         {renderProjectsContent()}
       </main>

@@ -54,8 +54,7 @@ async function authenticate(req, res, next) {
     req.session = session;
     next();
   } catch (err) {
-    // On error, continue without authentication
-    req.currentUser = null;
+    console.error('Authentication error:', err);
     next();
   }
 }

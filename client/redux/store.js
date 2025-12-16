@@ -9,5 +9,14 @@ export const store = configureStore({
     users: userReducer,
     projects: projectReducer,
   },
+  // Enable Redux DevTools in development
+  devTools: process.env.NODE_ENV !== "production",
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware({
+      serializableCheck: {
+        // Ignore these action types
+        ignoredActions: ["persist/PERSIST", "persist/REHYDRATE"],
+      },
+    }),
 });
 

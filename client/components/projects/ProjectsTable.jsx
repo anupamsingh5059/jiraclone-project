@@ -22,7 +22,6 @@ const ProjectsTable = ({ projects, onRowClick, className }) => {
     if (project.key && project.id) {
       router.push(`/projects/${project.key}/boards/${project.id}`);
     }
-    onRowClick?.(project);
   };
   const getStatusColor = (status) => {
     switch (status?.toLowerCase()) {

@@ -1,8 +1,9 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { Input } from "./ui/Input";
+import { Input } from "../ui/Input";
 import { cn } from "@/lib/utils";
+import PropTypes from "prop-types";
 
 const SearchInput = ({ className, placeholder = "Search projects, tasks...", ...props }) => {
   return (
@@ -18,3 +19,10 @@ const SearchInput = ({ className, placeholder = "Search projects, tasks...", ...
 };
 
 export default SearchInput;
+
+SearchInput.propTypes = {
+  className: PropTypes.string,
+  placeholder: PropTypes.string,
+  props: PropTypes.object,
+};
+

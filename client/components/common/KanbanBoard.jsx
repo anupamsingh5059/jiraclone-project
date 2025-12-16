@@ -1,5 +1,6 @@
 "use client";
 
+import PropTypes from "prop-types";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { GripVertical, User, Calendar } from "lucide-react";
@@ -111,15 +112,14 @@ const KanbanBoard = ({ projectId: _projectId }) => {
   };
 
   return (
-    <div className="h-full flex gap-4 overflow-x-auto pb-4">
-      {COLUMNS.map((column) => {
-        const columnTasks = getTasksByStatus(column.id);
-        const isDraggedOver = draggedOverColumn === column.id;
+      <div className="h-full w-full flex gap-4 pb-4 min-w-max" style={{ minWidth: 'fit-content' }}>
+        {COLUMNS.map((column) => {
+          const columnTasks = getTasksByStatus(column.id);
+          const isDraggedOver = draggedOverColumn === column.id;
 
         return (
-          <div
+          <section
             key={column.id}
-            role="group"
             aria-label={`${column.title} column drop zone`}
             className={cn(
               "shrink-0 w-80 h-full flex flex-col rounded-lg border-2 transition-all duration-200",
@@ -128,16 +128,6 @@ const KanbanBoard = ({ projectId: _projectId }) => {
             onDragOver={(e) => handleDragOver(e, column.id)}
             onDragLeave={handleDragLeave}
             onDrop={(e) => handleDrop(e, column.id)}
-            onKeyDown={(e) => {
-              // Support keyboard navigation for drop zones (drag and drop is primarily mouse/touch)
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-              }
-            }}
-            onTouchStart={(e) => {
-              // Support touch interaction for drop zones
-              e.preventDefault();
-            }}
           >
             <div className="shrink-0 p-4 border-b border-border/50 bg-background/50">
               <div className="flex items-center justify-between">
@@ -148,7 +138,7 @@ const KanbanBoard = ({ projectId: _projectId }) => {
               </div>
             </div>
 
-            <div className="flex-1 p-3 space-y-3 overflow-y-auto min-h-0">
+            <div className="flex-1 p-3 space-y-3 min-h-0">
               {columnTasks.map((task) => (
                 <motion.div
                   key={task.id}
@@ -158,9 +148,8 @@ const KanbanBoard = ({ projectId: _projectId }) => {
                   exit={{ opacity: 0, scale: 0.8 }}
                   transition={{ duration: 0.2 }}
                 >
-                  <div
-                    role="button"
-                    tabIndex={0}
+                  <button
+                    type="button"
                     draggable
                     aria-label={`Task: ${task.title}. ${task.description}. Priority: ${task.priority}. Assignee: ${task.assignee}. Due date: ${new Date(task.dueDate).toLocaleDateString()}`}
                     onDragStart={(e) => handleDragStart(e, task)}
@@ -175,7 +164,7 @@ const KanbanBoard = ({ projectId: _projectId }) => {
                       e.preventDefault();
                     }}
                     className={cn(
-                      "cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                      "w-full text-left border-none bg-transparent p-0 cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
                     )}
                   >
                   <Card
@@ -223,7 +212,7 @@ const KanbanBoard = ({ projectId: _projectId }) => {
                       </div>
                     </CardContent>
                   </Card>
-                  </div>
+                  </button>
                 </motion.div>
               ))}
 
@@ -233,11 +222,15 @@ const KanbanBoard = ({ projectId: _projectId }) => {
                 </div>
               )}
             </div>
-          </div>
+          </section>
         );
       })}
-    </div>
+      </div>
   );
+};
+
+KanbanBoard.propTypes = {
+  projectId: PropTypes.string,
 };
 
 export default KanbanBoard;

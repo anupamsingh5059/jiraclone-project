@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import PropTypes from "prop-types";
 import { useDispatch, useSelector } from "react-redux";
 import {
   Dialog,
@@ -18,7 +19,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@/components/ui/Select";
 import { api } from "@/redux/api";
 import { createProject } from "@/redux/slices/projectSlice";
 
@@ -53,7 +54,7 @@ export default function CreateProjectModal({ open, onOpenChange, onSuccess }) {
   const fetchUsers = async () => {
     try {
       setLoadingUsers(true);
-      const response = await api.getAllUsers({ limit: 1000 });
+      const response = await api.getAllUsers({ limit: 100 });
       if (response.success) {
         setUsers(response.data || []);
       }
@@ -261,4 +262,10 @@ export default function CreateProjectModal({ open, onOpenChange, onSuccess }) {
     </Dialog>
   );
 }
+
+CreateProjectModal.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  onSuccess: PropTypes.func,
+};
 

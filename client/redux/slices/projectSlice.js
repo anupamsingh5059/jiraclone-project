@@ -6,6 +6,7 @@ export const fetchProjects = createAsyncThunk(
   "projects/getAllProjects",
   async (params, { rejectWithValue }) => {
     try {
+      console.log("fetchProjects", params);
       const response = await api.getAllProjects(params || {});
       return response;
     } catch (error) {
@@ -15,7 +16,7 @@ export const fetchProjects = createAsyncThunk(
 );
 
 export const createProject = createAsyncThunk(
-  "/projects/createProject",
+  "projects/createProject",
   async (projectData, { rejectWithValue }) => {
     try {
       const response = await api.createProject(projectData);
@@ -27,7 +28,7 @@ export const createProject = createAsyncThunk(
 );
 
 export const fetchProjectById = createAsyncThunk(
-  "/projects",
+  "projects/getProjectById",
   async (id, { rejectWithValue }) => {
     try {
       const response = await api.getProjectById(id);

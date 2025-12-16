@@ -1,0 +1,70 @@
+const { DataTypes } = require('sequelize');
+
+module.exports = function task(sequelize) {
+  const Task = sequelize.define('Task', {
+    id: {
+      type: DataTypes.UUID,
+      defaultValue: DataTypes.UUIDV4,
+      primaryKey: true
+    },
+    projectId: {
+      type: DataTypes.UUID,
+      allowNull: false,
+      references: {
+        model: 'projects',
+        key: 'id'
+      }
+    },
+    workType: {
+      type: DataTypes.ENUM('task', 'bug', 'story', 'epic'),
+      allowNull: false,
+      defaultValue: 'task'
+    },
+    status: {
+      type: DataTypes.ENUM('todo', 'inprogress', 'inreview', 'done'),
+      allowNull: false,
+      defaultValue: 'todo'
+    },
+    summary: {
+      type: DataTypes.STRING(500),
+      allowNull: false
+    },
+    description: {
+      type: DataTypes.TEXT,
+      allowNull: true
+    },
+    dueDate: {
+      type: DataTypes.DATE,
+      allowNull: true
+    },
+    assigneeId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'users',
+        key: 'id'
+      }
+    },
+    priority: {
+      type: DataTypes.ENUM('low', 'medium', 'high'),
+      allowNull: true,
+      defaultValue: 'medium'
+    },
+    createdById: {
+      type: DataTypes.UUID,
+      allowNull: false,
+      references: {
+        model: 'users',
+        key: 'id'
+      }
+    }
+  }, {
+    tableName: 'tasks',
+    timestamps: true,
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
+  });
+
+  return Task;
+};
+

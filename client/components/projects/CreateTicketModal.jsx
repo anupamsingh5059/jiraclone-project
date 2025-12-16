@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import PropTypes from "prop-types";
+import { useSelector, useDispatch } from "react-redux";
+import { fetchProjects } from "@/redux/slices/projectSlice";
 import { api } from "@/redux/api";
 import {
   Dialog,
@@ -18,7 +21,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@/components/ui/Select";
 import { ExternalLink, Upload, X } from "lucide-react";
 
 const WORK_TYPES = [
@@ -36,7 +39,7 @@ const STATUSES = [
 
 export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const [formData, setFormData] = useState({
-    space: "",
+    projectId: "",
     workType: "task",
     status: "todo",
     summary: "",
@@ -51,12 +54,18 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [attachments, setAttachments] = useState([]);
-
+  const dispatch = useDispatch();
+  const { projects, loading: projectsLoading } = useSelector((state) => state.projects);
+  
   useEffect(() => {
     if (open) {
+      // Fetch projects if not already loaded
+      if (!projects || projects.length === 0) {
+        dispatch(fetchProjects({ limit: 100 }));
+      }
       fetchUsers();
       setFormData({
-        space: "",
+        project: projectId || "",
         workType: "task",
         status: "todo",
         summary: "",
@@ -69,7 +78,8 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
       setAttachments([]);
       setSearchQuery("");
     }
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, projectId]);
 
   const fetchUsers = async () => {
     try {
@@ -100,12 +110,15 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   };
 
   const handleFileChange = (e) => {
-    const files = Array.from(e.target.files);
+    const files = Array.from(e.target.files).map((file) => ({
+      file,
+      id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}-${Math.random()}`,
+    }));
     setAttachments((prev) => [...prev, ...files]);
   };
 
-  const removeAttachment = (index) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== index));
+  const removeAttachment = (id) => {
+    setAttachments((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleSubmit = async (e) => {
@@ -113,26 +126,50 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
     setLoading(true);
 
     try {
-      // TODO: Implement API call to create ticket
-      console.log("Creating ticket:", { ...formData, projectId });
+      // Use projectId from props if available, otherwise use formData.project
+      const selectedProjectId = projectId || formData.projectId;
       
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (!selectedProjectId) {
+        alert("Please select a project");
+        setLoading(false);
+        return;
+      }
+
+      const taskData = {
+        projectId: selectedProjectId,
+        workType: formData.workType,
+        status: formData.status,
+        summary: formData.summary,
+        description: formData.description || null,
+        dueDate: formData.dueDate || null,
+        assigneeId: formData.assignee && formData.assignee !== "unassigned" ? formData.assignee : null,
+        priority: "medium",
+      };
+
+      const response = await api.createTask(taskData);
       
-      // Reset form and close modal
-      setFormData({
-        space: "",
-        workType: "task",
-        status: "todo",
-        summary: "",
-        description: "",
-        dueDate: "",
-        assignee: "unassigned",
-      });
-      setAttachments([]);
-      onOpenChange(false);
+      if (response.success) {
+        // Reset form and close modal
+        setFormData({
+          project: "",
+          workType: "task",
+          status: "todo",
+          summary: "",
+          description: "",
+          dueDate: "",
+          assignee: "unassigned",
+        });
+        setAttachments([]);
+        onOpenChange(false);
+        
+        // Optionally show success message or refresh data
+        console.log("Task created successfully:", response.data);
+      } else {
+        throw new Error(response.message || "Failed to create task");
+      }
     } catch (error) {
-      console.error("Error creating ticket:", error);
+      console.error("Error creating task:", error);
+      alert(error.message || "Failed to create task. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -141,15 +178,13 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const handleClose = () => {
     if (!loading) {
       setFormData({
-        space: "",
+        project: "",
         workType: "task",
         status: "todo",
         summary: "",
         description: "",
         dueDate: "",
         assignee: "unassigned",
-        labels: "none",
-        fixVersions: "none",
       });
       setAttachments([]);
       onOpenChange(false);
@@ -167,19 +202,37 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Space */}
+          {/* Project */}
           <div className="space-y-2">
-            <label htmlFor="space" className="text-sm font-medium">
-              Space <span className="text-destructive">*</span>
+            <label htmlFor="project" className="text-sm font-medium">
+              Project <span className="text-destructive">*</span>
             </label>
-            <Input
-              id="space"
-              placeholder="Enter space"
-              value={formData.space}
-              onChange={(e) => handleChange("space", e.target.value)}
-              required
+            <Select
+              value={formData.project}
+              onValueChange={(value) => handleChange("project", value)}
               disabled={loading}
-            />
+            >
+              <SelectTrigger id="project" className="w-full">
+                <SelectValue placeholder="Select a project" />
+              </SelectTrigger>
+              <SelectContent>
+                {projectsLoading ? (
+                  <div className="px-2 py-1.5 text-sm text-muted-foreground">
+                    Loading projects...
+                  </div>
+                ) : projects && projects.length > 0 ? (
+                  projects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.name || project.key || "Untitled Project"}
+                    </SelectItem>
+                  ))
+                ) : (
+                  <div className="px-2 py-1.5 text-sm text-muted-foreground">
+                    No projects available
+                  </div>
+                )}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Work Type */}
@@ -374,18 +427,18 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
               </label>
               {attachments.length > 0 && (
                 <div className="mt-4 space-y-2">
-                  {attachments.map((file, index) => (
+                  {attachments.map((item) => (
                     <div
-                      key={index}
+                      key={item.id}
                       className="flex items-center justify-between p-2 bg-muted rounded-md"
                     >
-                      <span className="text-sm truncate flex-1">{file.name}</span>
+                      <span className="text-sm truncate flex-1">{item.file.name}</span>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6"
-                        onClick={() => removeAttachment(index)}
+                        onClick={() => removeAttachment(item.id)}
                         disabled={loading}
                       >
                         <X size={14} />
@@ -409,7 +462,7 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
             <Button
               type="submit"
               loading={loading}
-              disabled={!formData.space || !formData.summary}
+              disabled={!formData.project || !formData.summary}
             >
               Create
             </Button>
@@ -419,4 +472,10 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
     </Dialog>
   );
 }
+
+CreateTicketModal.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  projectId: PropTypes.string,
+};
 
