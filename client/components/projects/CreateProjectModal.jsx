@@ -172,7 +172,6 @@ export default function CreateProjectModal({ open, onOpenChange, onSuccess }) {
                 <SelectContent 
                   position="popper" 
                   className="w-(--radix-select-trigger-width)"
-                  onOpenAutoFocus={(e) => e.preventDefault()}
                 >
                   <div className="p-2 border-b sticky top-0 bg-popover z-10">
                     <Input

@@ -1,80 +1,51 @@
 const { Project, User, Role } = require("../models");
 
-// Generate unique project key from name
-// Uses first 3 letters and appends numbers if needed to ensure uniqueness
 const generateUniqueProjectKey = async (name) => {
-  if (!name || typeof name !== 'string') {
-    return '';
-  }
-  
-  const words = name.trim().split(/\s+/).filter(word => word.length > 0);
-  
-  if (words.length === 0) {
-    return '';
-  }
-  
-  // Generate base key from first 3 letters (first letter of each word, up to 3 words)
-  let baseKey = words
+  if (!name || typeof name !== 'string') return '';
+
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+
+  // Build base: first letters of up to 3 words → max 3 chars
+  let base = words
     .slice(0, 3)
-    .map(word => word.charAt(0).toUpperCase())
+    .map(w => w[0].toUpperCase())
     .join('');
-  
-  // If base key is empty, use first character of first word
-  if (!baseKey) {
-    baseKey = words[0].charAt(0).toUpperCase();
+
+  if (!base) base = words[0][0].toUpperCase();
+
+  const exists = async (key) => !!(await Project.findOne({ where: { key } }));
+
+  if (!(await exists(base))) {
+    return base;
   }
-  
-  // Check if base key exists
-  let key = baseKey;
-  let exists = await Project.findOne({ where: { key } });
-  
-  if (!exists) {
-    return key;
-  }
-  
-  // Key exists, need to make it unique by appending numbers
-  // Strategy based on base key length (max 3 chars total):
-  // - 1 char base: can append up to 2 digits (A1, A12, A99)
-  // - 2 char base: can append up to 1 digit (AB1, AB9)
-  // - 3 char base: truncate to 2 chars and append 1 digit (ABC -> AB1)
-  
-  let counter = 1;
-  const maxAttempts = 999; // Safety limit
-  
-  while (exists && counter <= maxAttempts) {
-    if (baseKey.length === 1) {
-      // 1 char: can use A1-A9 (2 chars) or A10-A99 (3 chars)
-      const numStr = counter.toString();
-      key = baseKey + numStr;
-      // Ensure max 3 chars (A + up to 2 digits)
-      if (key.length > 3) {
-        key = baseKey + numStr.substring(numStr.length - 2);
-      }
-    } else if (baseKey.length === 2) {
-      // 2 chars: can append 1 digit (AB1-AB9)
-      const digit = counter <= 9 ? counter : (counter % 10 || 1);
-      key = baseKey + digit;
+
+  // Determine prefix based on original base length
+  const prefix = base.length >= 3 ? base.slice(0, 2) : base;
+
+  // 2. Try numbered variants (1 to 99)
+  for (let i = 1; i <= 99; i++) {
+    let candidate;
+
+    if (base.length === 1) {
+      // A → A01 to A99 (always 3 chars)
+      candidate = base + i.toString().padStart(2, '0');
+    } else if (base.length === 2) {
+      // AB → AB1 to AB9 (only up to 9 to keep ≤3 chars)
+      if (i > 9) break;
+      candidate = base + i;
     } else {
-      // 3 chars: truncate to 2 and append 1 digit
-      const digit = counter <= 9 ? counter : (counter % 10 || 1);
-      key = baseKey.substring(0, 2) + digit;
+      // ABC → AB1 to AB9
+      if (i > 9) break;
+      candidate = prefix + i;
     }
-    
-    exists = await Project.findOne({ where: { key } });
-    counter++;
-  }
-  
-  // Last resort: use first char + 2 digits (A01-A99)
-  if (exists) {
-    counter = 1;
-    while (exists && counter <= 99) {
-      key = baseKey.charAt(0) + counter.toString().padStart(2, '0');
-      exists = await Project.findOne({ where: { key } });
-      counter++;
+
+    if (!(await exists(candidate))) {
+      return candidate;
     }
   }
-  
-  return key;
+  // If somehow all 99+ attempts fail (extremely rare), return empty
+  return '';
 };
 
 // Create a new project
@@ -137,6 +108,7 @@ exports.createProject = async (req, res) => {
     });
   } catch (error) {
     console.error("Create project error:", error);
+
     res.status(500).json({
       success: false,
       message: "Failed to create project",

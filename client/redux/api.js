@@ -33,7 +33,6 @@ export const api = {
   getTasksByProject: taskApi.getTasksByProject,
   getTaskById: taskApi.getTaskById,
   updateTask: taskApi.updateTask,
-  patchTask: taskApi.patchTask,
   deleteTask: taskApi.deleteTask,
 };
 

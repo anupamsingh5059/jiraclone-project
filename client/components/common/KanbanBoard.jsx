@@ -1,74 +1,57 @@
 "use client";
 
 import PropTypes from "prop-types";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSelector, useDispatch } from "react-redux";
 import { motion } from "framer-motion";
-import { GripVertical, User, Calendar } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
+import { fetchTasksByProject, updateTask } from "@/redux/slices/taskSlice";
+import TaskDetailPanel from "./TaskDetailPanel";
+import TaskCard from "./TaskCard";
+import { getStatusColumns } from "@/lib/taskConstants";
 
-const COLUMNS = [
-  { id: "todo", title: "To Do"},
-  { id: "inprogress", title: "In Progress"},
-  { id: "inreview", title: "In Review"},
-  { id: "done", title: "Done" },
-];
-
-const PRIORITIES = {
-  high: { label: "High", color: "destructive" },
-  medium: { label: "Medium", color: "warning" },
-  low: { label: "Low", color: "info" },
-};
-
-const KanbanBoard = ({ projectId: _projectId }) => {
-  const [tasks, setTasks] = useState([
-    {
-      id: "1",
-      title: "Design user interface",
-      description: "Create mockups for the dashboard",
-      status: "todo",
-      priority: "high",
-      assignee: "John Doe",
-      dueDate: "2024-01-15",
-    },
-    {
-      id: "2",
-      title: "Implement authentication",
-      description: "Add login and signup functionality",
-      status: "inprogress",
-      priority: "high",
-      assignee: "Jane Smith",
-      dueDate: "2024-01-20",
-    },
-    {
-      id: "3",
-      title: "Write API documentation",
-      description: "Document all endpoints",
-      status: "todo",
-      priority: "medium",
-      assignee: "Bob Johnson",
-      dueDate: "2024-01-25",
-    },
-    {
-      id: "4",
-      title: "Setup database",
-      description: "Configure PostgreSQL database",
-      status: "done",
-      priority: "high",
-      assignee: "Alice Williams",
-      dueDate: "2024-01-10",
-    },
-  ]);
-
+const KanbanBoard = ({
+  projectId,
+  customColumns,
+  onTaskClick,
+  onTaskUpdate,
+  showDetailPanel = true,
+  taskCardProps = {},
+  className,
+}) => {
+  const dispatch = useDispatch();
+  const { tasks: tasksFromStore, loading: tasksLoading, error: tasksError } = useSelector((state) => state.tasks);
   const [draggedTask, setDraggedTask] = useState(null);
   const [draggedOverColumn, setDraggedOverColumn] = useState(null);
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [isDetailPanelOpen, setIsDetailPanelOpen] = useState(false);
+
+  // Fetch tasks when projectId changes
+  useEffect(() => {
+    if (projectId) {
+      dispatch(fetchTasksByProject(projectId));
+    }
+  }, [projectId, dispatch]);
+
+  // Use custom columns or default status columns
+  const columns = customColumns || getStatusColumns();
+
+  // Map API tasks to component format
+  const tasks = tasksFromStore.map((task) => ({
+    id: task.id,
+    title: task.summary,
+    description: task.description || "",
+    status: task.status,
+    priority: task.priority,
+    assignee: task.assignee?.fullname || "Unassigned",
+    dueDate: task.dueDate || null,
+  }));
 
   const handleDragStart = (e, task) => {
     setDraggedTask(task);
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("application/json", JSON.stringify(task));
-    // Add a slight delay to allow the drag image to be set
     setTimeout(() => {
       if (e.target) {
         e.target.style.opacity = "0.5";
@@ -94,42 +77,85 @@ const KanbanBoard = ({ projectId: _projectId }) => {
     setDraggedOverColumn(null);
   };
 
-  const handleDrop = (e, columnId) => {
+  const handleDrop = async (e, statusName) => {
     e.preventDefault();
-    if (draggedTask && draggedTask.status !== columnId) {
-      setTasks((prevTasks) =>
-        prevTasks.map((task) =>
-          task.id === draggedTask.id ? { ...task, status: columnId } : task
-        )
-      );
+    if (draggedTask && draggedTask.status !== statusName) {
+      const originalTask = tasksFromStore.find((t) => t.id === draggedTask.id);
+      if (originalTask) {
+        const result = await dispatch(updateTask({ id: originalTask.id, data: { status: statusName } }));
+        if (onTaskUpdate && result.type === "tasks/updateTask/fulfilled") {
+          onTaskUpdate(result.payload);
+        }
+      }
     }
     setDraggedTask(null);
     setDraggedOverColumn(null);
   };
 
-  const getTasksByStatus = (status) => {
-    return tasks.filter((task) => task.status === status);
+  const handleTaskClick = (task) => {
+
+    const fullTask = tasksFromStore.find((t) => t.id === task.id);
+    if (fullTask) {
+
+      if (onTaskClick) {
+        onTaskClick(fullTask);
+      }
+
+      if (showDetailPanel) {
+        setSelectedTask(fullTask);
+        setIsDetailPanelOpen(true);
+      }
+    }
   };
 
+  const handleClosePanel = (open) => {
+    setIsDetailPanelOpen(open);
+    if (!open) {
+      setSelectedTask(null);
+    }
+  };
+
+  const getTasksByStatus = (statusName) => {
+    return tasks.filter((task) => task.status === statusName);
+  };
+
+  if (tasksLoading && tasks.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-muted-foreground">Loading board...</div>
+      </div>
+    );
+  }
+
+  if (tasksError) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center">
+          <div className="text-red-600 mb-2">Error loading tasks</div>
+          <div className="text-sm text-muted-foreground">{tasksError}</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-      <div className="h-full w-full flex gap-4 pb-4 min-w-max" style={{ minWidth: 'fit-content' }}>
-        {COLUMNS.map((column) => {
+    <>
+      <div className={cn("h-full w-full flex gap-4 pb-4 min-w-max", className)} style={{ minWidth: 'fit-content' }}>
+        {columns.map((column) => {
           const columnTasks = getTasksByStatus(column.id);
-          const isDraggedOver = draggedOverColumn === column.id;
 
         return (
           <section
             key={column.id}
             aria-label={`${column.title} column drop zone`}
             className={cn(
-              "shrink-0 w-80 h-full flex flex-col rounded-lg border-2 transition-all duration-200",
-              isDraggedOver && "ring-2 ring-primary ring-offset-2 scale-105"
+              "shrink-0 w-80 h-full flex flex-col rounded-lg bg-accent/50 transition-all duration-200"
             )}
             onDragOver={(e) => handleDragOver(e, column.id)}
             onDragLeave={handleDragLeave}
             onDrop={(e) => handleDrop(e, column.id)}
           >
-            <div className="shrink-0 p-4 border-b border-border/50 bg-background/50">
+            <div className="shrink-0 p-4 border-b border-border/50">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-foreground">{column.title}</h3>
                 <Badge variant="secondary" className="text-xs">
@@ -138,7 +164,7 @@ const KanbanBoard = ({ projectId: _projectId }) => {
               </div>
             </div>
 
-            <div className="flex-1 p-3 space-y-3 min-h-0">
+            <div className="flex-1 p-3 space-y-2 min-h-0">
               {columnTasks.map((task) => (
                 <motion.div
                   key={task.id}
@@ -148,71 +174,18 @@ const KanbanBoard = ({ projectId: _projectId }) => {
                   exit={{ opacity: 0, scale: 0.8 }}
                   transition={{ duration: 0.2 }}
                 >
-                  <button
-                    type="button"
-                    draggable
-                    aria-label={`Task: ${task.title}. ${task.description}. Priority: ${task.priority}. Assignee: ${task.assignee}. Due date: ${new Date(task.dueDate).toLocaleDateString()}`}
+                  <TaskCard
+                    task={task}
                     onDragStart={(e) => handleDragStart(e, task)}
                     onDragEnd={handleDragEnd}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
+                    onClick={(e) => {
+                      if (!draggedTask) {
+                        handleTaskClick(task);
                       }
                     }}
-                    onTouchStart={(e) => {
-                      // Support touch interaction for draggable tasks
-                      e.preventDefault();
-                    }}
-                    className={cn(
-                      "w-full text-left border-none bg-transparent p-0 cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-                    )}
-                  >
-                  <Card
-                    className={cn(
-                      "hover:shadow-lg transition-all duration-200",
-                      "hover:scale-[1.02] active:scale-[0.98]",
-                      "border-2 hover:border-primary/50",
-                      "select-none"
-                    )}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-start gap-2 mb-3">
-                        <GripVertical
-                          size={16}
-                          className="text-muted-foreground mt-1 shrink-0"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-semibold text-sm mb-1 line-clamp-2">
-                            {task.title}
-                          </h4>
-                          <p className="text-xs text-muted-foreground line-clamp-2">
-                            {task.description}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between mb-3">
-                        <Badge
-                          variant={PRIORITIES[task.priority]?.color || "secondary"}
-                          className="text-xs"
-                        >
-                          {PRIORITIES[task.priority]?.label || task.priority}
-                        </Badge>
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <div className="flex items-center gap-1">
-                          <User size={12} />
-                          <span className="truncate max-w-[100px]">{task.assignee}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Calendar size={12} />
-                          <span>{new Date(task.dueDate).toLocaleDateString()}</span>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                  </button>
+                    isDragging={draggedTask?.id === task.id}
+                    {...taskCardProps}
+                  />
                 </motion.div>
               ))}
 
@@ -226,11 +199,42 @@ const KanbanBoard = ({ projectId: _projectId }) => {
         );
       })}
       </div>
+
+      {/* Task Detail Panel */}
+      {showDetailPanel && (
+        <TaskDetailPanel
+          task={selectedTask}
+          isOpen={isDetailPanelOpen}
+          onClose={handleClosePanel}
+          onStatusChange={async (taskId, newStatus) => {
+            await dispatch(updateTask({ id: taskId, data: { status: newStatus } }));
+            if (onTaskUpdate) {
+              const updatedTask = tasksFromStore.find((t) => t.id === taskId);
+              if (updatedTask) {
+                onTaskUpdate({ ...updatedTask, status: newStatus });
+              }
+            }
+          }}
+        />
+      )}
+    </>
   );
 };
 
 KanbanBoard.propTypes = {
-  projectId: PropTypes.string,
+  projectId: PropTypes.string.isRequired,
+  customColumns: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      title: PropTypes.string.isRequired,
+      color: PropTypes.string,
+    })
+  ),
+  onTaskClick: PropTypes.func,
+  onTaskUpdate: PropTypes.func,
+  showDetailPanel: PropTypes.bool,
+  taskCardProps: PropTypes.object,
+  className: PropTypes.string,
 };
 
 export default KanbanBoard;

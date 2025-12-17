@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { useSelector, useDispatch } from "react-redux";
 import { fetchProjects } from "@/redux/slices/projectSlice";
-import { api } from "@/redux/api";
+import { createTask as createTaskAction } from "@/redux/slices/taskSlice";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/Select";
 import { ExternalLink, Upload, X } from "lucide-react";
+import AssigneeSelector from "@/components/common/AssigneeSelector";
 
 const WORK_TYPES = [
   { value: "task", label: "Task" },
@@ -39,23 +40,20 @@ const STATUSES = [
 
 export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const [formData, setFormData] = useState({
-    projectId: "",
+    project: "",
     workType: "task",
     status: "todo",
     summary: "",
     description: "",
     dueDate: "",
     assignee: "unassigned",
-    labels: "none",
-    fixVersions: "none",
+    priority: "medium",
   });
   const [loading, setLoading] = useState(false);
-  const [users, setUsers] = useState([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [attachments, setAttachments] = useState([]);
   const dispatch = useDispatch();
   const { projects, loading: projectsLoading } = useSelector((state) => state.projects);
+  const { user } = useSelector((state) => state.auth);
   
   useEffect(() => {
     if (open) {
@@ -63,7 +61,6 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
       if (!projects || projects.length === 0) {
         dispatch(fetchProjects({ limit: 100 }));
       }
-      fetchUsers();
       setFormData({
         project: projectId || "",
         workType: "task",
@@ -72,38 +69,13 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
         description: "",
         dueDate: "",
         assignee: "unassigned",
-        labels: "none",
-        fixVersions: "none",
+        priority: "medium",
       });
       setAttachments([]);
-      setSearchQuery("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, projectId]);
 
-  const fetchUsers = async () => {
-    try {
-      setLoadingUsers(true);
-      const response = await api.getAllUsers({ limit: 1000 });
-      if (response.success) {
-        setUsers(response.data || []);
-      }
-    } catch (err) {
-      console.error("Failed to fetch users:", err);
-    } finally {
-      setLoadingUsers(false);
-    }
-  };
-
-  const filteredUsers = useMemo(() => {
-    if (!searchQuery) return users;
-    const query = searchQuery.toLowerCase();
-    return users.filter(
-      (user) =>
-        user.fullname?.toLowerCase().includes(query) ||
-        user.email?.toLowerCase().includes(query)
-    );
-  }, [users, searchQuery]);
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -127,7 +99,7 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
 
     try {
       // Use projectId from props if available, otherwise use formData.project
-      const selectedProjectId = projectId || formData.projectId;
+      const selectedProjectId = projectId || formData.project;
       
       if (!selectedProjectId) {
         alert("Please select a project");
@@ -135,38 +107,59 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
         return;
       }
 
-      const taskData = {
-        projectId: selectedProjectId,
-        workType: formData.workType,
-        status: formData.status,
-        summary: formData.summary,
-        description: formData.description || null,
-        dueDate: formData.dueDate || null,
-        assigneeId: formData.assignee && formData.assignee !== "unassigned" ? formData.assignee : null,
-        priority: "medium",
-      };
-
-      const response = await api.createTask(taskData);
-      
-      if (response.success) {
-        // Reset form and close modal
-        setFormData({
-          project: "",
-          workType: "task",
-          status: "todo",
-          summary: "",
-          description: "",
-          dueDate: "",
-          assignee: "unassigned",
-        });
-        setAttachments([]);
-        onOpenChange(false);
-        
-        // Optionally show success message or refresh data
-        console.log("Task created successfully:", response.data);
-      } else {
-        throw new Error(response.message || "Failed to create task");
+      // Check if user is authenticated
+      if (!user?.id) {
+        alert("You must be logged in to create a task");
+        setLoading(false);
+        return;
       }
+
+      // Create FormData for file uploads
+      const formDataToSend = new FormData();
+      
+      // Add all form fields to FormData
+      formDataToSend.append("projectId", selectedProjectId);
+      formDataToSend.append("workType", formData.workType);
+      formDataToSend.append("status", formData.status);
+      formDataToSend.append("summary", formData.summary);
+      
+      if (formData.description) {
+        formDataToSend.append("description", formData.description);
+      }
+      
+      if (formData.dueDate) {
+        formDataToSend.append("dueDate", formData.dueDate);
+      }
+      
+      if (formData.assignee && formData.assignee !== "unassigned") {
+        formDataToSend.append("assigneeId", formData.assignee);
+      }
+      
+      formDataToSend.append("priority", formData.priority || "medium");
+
+      // Add attachment files
+      if (attachments && attachments.length > 0) {
+        attachments.forEach((attachment) => {
+          formDataToSend.append("attachments", attachment.file);
+        });
+      }
+
+      // Use Redux action to create task (automatically updates store)
+      await dispatch(createTaskAction(formDataToSend));
+      
+      // Reset form and close modal
+      setFormData({
+        project: "",
+        workType: "task",
+        status: "todo",
+        summary: "",
+        description: "",
+        dueDate: "",
+        assignee: "unassigned",
+        priority: "medium",
+      });
+      setAttachments([]);
+      onOpenChange(false);
     } catch (error) {
       console.error("Error creating task:", error);
       alert(error.message || "Failed to create task. Please try again.");
@@ -185,10 +178,35 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
         description: "",
         dueDate: "",
         assignee: "unassigned",
+        priority: "medium",
       });
       setAttachments([]);
       onOpenChange(false);
     }
+  };
+
+  const renderProjectOptions = () => {
+    if (projectsLoading) {
+      return (
+        <div className="px-2 py-1.5 text-sm text-muted-foreground">
+          Loading projects...
+        </div>
+      );
+    }
+    
+    if (projects && projects.length > 0) {
+      return projects.map((project) => (
+        <SelectItem key={project.id} value={project.id}>
+          {project.name || project.key || "Untitled Project"}
+        </SelectItem>
+      ));
+    }
+    
+    return (
+      <div className="px-2 py-1.5 text-sm text-muted-foreground">
+        No projects available
+      </div>
+    );
   };
 
   return (
@@ -216,21 +234,7 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
                 <SelectValue placeholder="Select a project" />
               </SelectTrigger>
               <SelectContent>
-                {projectsLoading ? (
-                  <div className="px-2 py-1.5 text-sm text-muted-foreground">
-                    Loading projects...
-                  </div>
-                ) : projects && projects.length > 0 ? (
-                  projects.map((project) => (
-                    <SelectItem key={project.id} value={project.id}>
-                      {project.name || project.key || "Untitled Project"}
-                    </SelectItem>
-                  ))
-                ) : (
-                  <div className="px-2 py-1.5 text-sm text-muted-foreground">
-                    No projects available
-                  </div>
-                )}
+                {renderProjectOptions()}
               </SelectContent>
             </Select>
           </div>
@@ -347,47 +351,12 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
             <label htmlFor="assignee" className="text-sm font-medium">
               Assignee
             </label>
-            <Select
-              value={formData.assignee}
-              onValueChange={(value) => handleChange("assignee", value)}
-              disabled={loading || loadingUsers}
-            >
-              <SelectTrigger id="assignee" className="w-full">
-                <SelectValue placeholder={loadingUsers ? "Loading users..." : " unassigned"} />
-              </SelectTrigger>
-              <SelectContent
-                position="popper"
-                className="w-(--radix-select-trigger-width)"
-                onOpenAutoFocus={(e) => e.preventDefault()}
-              >
-                <div className="p-2 border-b sticky top-0 bg-popover z-10">
-                  <Input
-                    placeholder="Search users..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onClick={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => e.stopPropagation()}
-                    onFocus={(e) => e.stopPropagation()}
-                    className="w-full"
-                    autoFocus
-                  />
-                </div>
-                <div className="max-h-[200px] overflow-y-auto">
-                  <SelectItem value="unassigned"> unassigned</SelectItem>
-                  {filteredUsers.length > 0 ? (
-                    filteredUsers.map((user) => (
-                      <SelectItem key={user.id} value={user.id}>
-                        {user.fullname || user.email}
-                      </SelectItem>
-                    ))
-                  ) : (
-                    <div className="p-2 text-sm text-muted-foreground text-center">
-                      No users found
-                    </div>
-                  )}
-                </div>
-              </SelectContent>
-            </Select>
+            <AssigneeSelector
+              value={formData.assignee === "unassigned" ? null : formData.assignee}
+              onChange={(value) => handleChange("assignee", value || "unassigned")}
+              disabled={loading}
+              placeholder="Unassigned"
+            />
           </div>
 
           {/* Attachment */}

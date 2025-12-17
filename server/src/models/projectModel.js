@@ -23,7 +23,6 @@ module.exports = function project(sequelize) {
     category: {
       type: DataTypes.STRING(100),
       allowNull: true,
-      unique: true,
     },
     projectLeadId: {
       type: DataTypes.UUID,

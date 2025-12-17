@@ -20,7 +20,7 @@ const VIEW_ROUTES = {
   dashboard: "/dashboard",
   projects: "/projects",
   team: "/team",
-  admin: "/admin/users",
+  admin: "/admin",
   settings: "/settings",
 };
 

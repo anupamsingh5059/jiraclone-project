@@ -57,6 +57,11 @@ module.exports = function task(sequelize) {
         model: 'users',
         key: 'id'
       }
+    },
+    attachments: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+      defaultValue: [],
     }
   }, {
     tableName: 'tasks',

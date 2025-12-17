@@ -78,8 +78,22 @@ async function authenticateJWT(req, res, next) {
       return next();
     }
 
+    // Check if JWT_SECRET is set
+    if (!process.env.JWT_SECRET) {
+      console.error('[Auth] JWT_SECRET is not set in environment variables');
+      req.currentUser = null;
+      return next();
+    }
+
     // Verify the token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (verifyError) {
+      console.log('[Auth] Token verification failed:', verifyError.name, verifyError.message);
+      req.currentUser = null;
+      return next();
+    }
     
     // Load user from database
     const user = await User.findByPk(decoded.id, { 
@@ -113,7 +127,10 @@ async function authenticateJWT(req, res, next) {
 // Require JWT authentication (stricter than authenticateJWT)
 function requireJWT(req, res, next) {
   if (!req.currentUser) {
-    return res.status(401).json({ message: 'Unauthorized - Invalid or missing token' });
+    return res.status(401).json({ 
+      success: false,
+      message: 'Unauthorized - Invalid or missing token' 
+    });
   }
   next();
 }

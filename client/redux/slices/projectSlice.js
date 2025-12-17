@@ -22,7 +22,14 @@ export const createProject = createAsyncThunk(
       const response = await api.createProject(projectData);
       return response.data;
     } catch (error) {
-      return rejectWithValue(error.message || "Failed to create project");
+      // Extract error message from various possible locations
+      const errorMessage = 
+        error.data?.message || 
+        error.message || 
+        error.response?.data?.message ||
+        "Failed to create project";
+      
+      return rejectWithValue(errorMessage);
     }
   }
 );

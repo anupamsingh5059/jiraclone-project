@@ -18,7 +18,7 @@ const corsOptions = {
       "http://localhost:3000",
     ];
     
-    if (allowedOrigins.indexOf(origin) !== -1 || process.env.NODE_ENV !== "production") {
+    if (allowedOrigins.includes(origin) || process.env.NODE_ENV !== "production") {
       callback(null, true);
     } else {
       callback(new Error("Not allowed by CORS"));
@@ -33,16 +33,30 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 
+// Serve uploaded files statically
+const path = require("node:path");
+app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+
 /* =======================
    COOKIE PARSER
 ======================= */
 app.use(cookieParser());
 
-/* =======================
-   BODY PARSER
-======================= */
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use((req, res, next) => {
+  // Skip body parsing for multipart/form-data (multer will handle it)
+  if (req.headers["content-type"]?.includes("multipart/form-data")) {
+    return next();
+  }
+  express.json()(req, res, next);
+});
+
+app.use((req, res, next) => {
+  // Skip body parsing for multipart/form-data (multer will handle it)
+  if (req.headers["content-type"]?.includes("multipart/form-data")) {
+    return next();
+  }
+  express.urlencoded({ extended: true })(req, res, next);
+});
 
 /* =======================
    PASSPORT
@@ -64,8 +78,8 @@ try {
   const sequelize = await connectPostgres();
   initModels(sequelize);
     
-    // Sync database tables (create if they don't exist)
-    await syncDatabase(false);
+    // Sync database tables (create if they don't exist, alter to add missing columns)
+    await syncDatabase(false, true);
     console.log("✅ Database tables synced");
 
   require("./config/passport.js");

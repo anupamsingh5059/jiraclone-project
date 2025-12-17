@@ -3,22 +3,22 @@ const { Task, Project, User } = require("../models");
 // Create a new task
 exports.createTask = async (req, res) => {
   try {
-    const {
-      projectId,
-      workType,
-      status,
-      summary,
-      description,
-      dueDate,
-      assigneeId,
-      priority
-    } = req.body;
-
+    const { projectId, workType, status, summary, description, dueDate, assigneeId, priority } = req.body;
+console.log("req.body", req.body);
     // Validate required fields
     if (!projectId || !summary) {
       return res.status(400).json({
         success: false,
         message: "Project ID and summary are required"
+      });
+    }
+
+    // Get the current user from the request (set by auth middleware)
+    const createdById = req.currentUser?.id;
+    if (!createdById) {
+      return res.status(401).json({
+        success: false,
+        message: "User not authenticated"
       });
     }
 
@@ -42,13 +42,17 @@ exports.createTask = async (req, res) => {
       }
     }
 
-    // Get the current user from the request (set by auth middleware)
-    const createdById = req.user?.id;
-    if (!createdById) {
-      return res.status(401).json({
-        success: false,
-        message: "User not authenticated"
-      });
+    // Process uploaded files
+    let attachments = [];
+    if (req.files && req.files.length > 0) {
+      attachments = req.files.map((file) => ({
+        filename: file.filename,
+        originalName: file.originalname,
+        path: `/uploads/${file.filename}`,
+        mimetype: file.mimetype,
+        size: file.size,
+        uploadedAt: new Date().toISOString(),
+      }));
     }
 
     // Create task
@@ -61,7 +65,8 @@ exports.createTask = async (req, res) => {
       dueDate: dueDate || null,
       assigneeId: assigneeId && assigneeId !== "unassigned" ? assigneeId : null,
       priority: priority || 'medium',
-      createdById
+      createdById,
+      attachments: attachments.length > 0 ? attachments : []
     });
 
     // Fetch task with related data
@@ -122,8 +127,7 @@ exports.getTasksByProject = async (req, res) => {
       });
     }
 
-    const tasks = await Task.findAll({
-      where: { projectId },
+    const tasks = await Task.findAll({ where: { projectId },
       include: [
         {
           model: User,

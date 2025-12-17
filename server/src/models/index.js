@@ -39,6 +39,7 @@ async function syncDatabase(force = false) {
   await User.sync({ force });
   await Project.sync({ force });
   await Task.sync({ force });
+  
 }
 
 module.exports = {
