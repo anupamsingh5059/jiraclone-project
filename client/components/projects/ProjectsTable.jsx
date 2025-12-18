@@ -10,7 +10,12 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 import { Badge } from "@/components/ui/Badge";
-import Avatar from "@/components/ui/Avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/Avatar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { Key, Folder, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -108,11 +113,18 @@ const ProjectsTable = ({ projects, onRowClick, className }) => {
               <TableCell>
                 {project.projectLead ? (
                   <div className="flex items-center gap-3">
-                    <Avatar className="h-8 w-8">
-                      <Avatar.Fallback className="text-xs">
-                        {getInitials(project.projectLead.fullname)}
-                      </Avatar.Fallback>
+                    <Tooltip>
+                      <TooltipTrigger>
+                      <Avatar>
+                      <AvatarImage src={project.projectLead.profilePicture} />
+                      <AvatarFallback>{getInitials(project.projectLead.fullname)}</AvatarFallback>
                     </Avatar>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {project.projectLead.fullname}
+                      </TooltipContent>
+                    </Tooltip>
+                   
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium truncate">
                         {project.projectLead.fullname || "Unknown"}

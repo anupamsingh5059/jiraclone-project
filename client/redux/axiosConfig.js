@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL = `${process.env.NEXT_PUBLIC_API_URL}/api`;
 
 // Log API URL only in development
 if (process.env.NODE_ENV === "development" && API_URL) {

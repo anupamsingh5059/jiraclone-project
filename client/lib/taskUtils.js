@@ -12,7 +12,7 @@ export const formatDate = (dateString, options = {}) => {
   if (!dateString) return options.emptyText || "Not set";
 
   const date = new Date(dateString);
-  if (isNaN(date.getTime())) return options.emptyText || "Invalid date";
+  if (Number.isNaN(date.getTime())) return options.emptyText || "Invalid date";
 
   const defaultOptions = {
     year: "numeric",
@@ -35,7 +35,7 @@ export const formatStatusLabel = (status) => {
   
   const statusMap = {
     inprogress: "In Progress",
-    inreview: "In Review",
+    ondev: "On Dev",
     todo: "To Do",
     done: "Done",
   };

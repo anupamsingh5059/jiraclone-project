@@ -4,7 +4,6 @@ import PropTypes from "prop-types";
 import { useState } from "react";
 import { User, Calendar, UserCircle, ChevronRight, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import Avatar from "@/components/ui/Avatar";
 import { getInitials, formatDate } from "@/lib/taskUtils";
 import InfoRow from "./InfoRow";
 
@@ -45,11 +44,11 @@ const TaskDetailsCard = ({ task, defaultExpanded = true }) => {
             renderValue={() =>
               task.assignee ? (
                 <div className="flex items-center gap-2">
-                  <Avatar className="h-6 w-6">
+                  {/* <Avatar className="h-6 w-6">
                     <Avatar.Fallback className="text-xs">
                       {getInitials(task.assignee.fullname)}
                     </Avatar.Fallback>
-                  </Avatar>
+                  </Avatar> */}
                   <span className="text-sm">{task.assignee.fullname}</span>
                 </div>
               ) : (
@@ -85,11 +84,11 @@ const TaskDetailsCard = ({ task, defaultExpanded = true }) => {
             renderValue={() =>
               task.createdBy ? (
                 <div className="flex items-center gap-2">
-                  <Avatar className="h-6 w-6">
+                  {/* <Avatar className="h-6 w-6">
                     <Avatar.Fallback className="text-xs bg-blue-500">
                       {getInitials(task.createdBy.fullname)}
                     </Avatar.Fallback>
-                  </Avatar>
+                  </Avatar> */}
                   <span className="text-sm">{task.createdBy.fullname}</span>
                 </div>
               ) : (

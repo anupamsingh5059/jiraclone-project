@@ -6,8 +6,18 @@ import { GripVertical, User, Calendar, Paperclip } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
-import { getPriorityConfig } from "@/lib/taskConstants";
 import AssigneeSelector from "./AssigneeSelector";
+
+// Priority configuration
+const TASK_PRIORITIES = {
+  high: { label: "High", color: "destructive", value: "high" },
+  medium: { label: "Medium", color: "warning", value: "medium" },
+  low: { label: "Low", color: "info", value: "low" },
+};
+
+const getPriorityConfig = (priority) => {
+  return TASK_PRIORITIES[priority] || TASK_PRIORITIES.medium;
+};
 import { useDispatch } from "react-redux";
 import { updateTask } from "@/redux/slices/taskSlice";
 
@@ -31,7 +41,13 @@ const TaskCard = ({
   
   // Check if task has attachments
   const hasAttachments = task?.attachments && task.attachments.length > 0;
-  const attachmentCount = task?.attachments?.length || 0;
+  const firstAttachment = hasAttachments ? task.attachments[0] : null;
+  const attachmentUrl = firstAttachment 
+    ? `${process.env.NEXT_PUBLIC_API_URL}${firstAttachment.path}`
+    : null;
+  
+  // Check if attachment is an image
+  const isImage = firstAttachment?.mimetype?.startsWith('image/');
 
   // Handle click outside to close assignee selector
   useEffect(() => {
@@ -60,8 +76,7 @@ const TaskCard = ({
         isDragging && "opacity-50",
         className
       )}
-      role="button"
-      tabIndex={0}
+      tabIndex={onClick ? 0 : undefined}
       aria-label={`Task: ${task?.title || task?.summary}. ${task?.description || ""}. Priority: ${task?.priority}. Assignee: ${task?.assignee || "Unassigned"}. Due date: ${task?.dueDate ? new Date(task.dueDate).toLocaleDateString() : "Not set"}`}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -70,7 +85,6 @@ const TaskCard = ({
         }
       }}
       onTouchStart={(e) => {
-        // Touch support for mobile devices
         if (onClick) {
           onClick(e);
         }
@@ -90,20 +104,31 @@ const TaskCard = ({
             />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                {hasAttachments && (
-                  <div className="flex items-center gap-1 text-muted-foreground">
-                    <Paperclip size={12} />
-                    <span className="text-xs">{attachmentCount}</span>
-                  </div>
-                )}
-                <h4 className="font-semibold text-sm line-clamp-2">
+                <h4 className="font-semibold text-sm line-clamp-2 flex-1">
                   {task?.title || task?.summary || "Untitled Task"}
                 </h4>
               </div>
-              {task?.description && (
-                <p className="text-xs text-muted-foreground line-clamp-2">
-                  {task.description}
-                </p>
+              {hasAttachments && attachmentUrl && (
+                <div className="flex items-center gap-1 text-muted-foreground mb-2">
+                  <a
+                    href={attachmentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex items-center gap-1 hover:text-foreground transition-colors"
+                    title={firstAttachment?.originalName || "View attachment"}
+                  >
+                    {isImage ? (
+                      <img
+                        src={attachmentUrl}
+                        alt={firstAttachment?.originalName || "Attachment"}
+                        className="w-full h-auto object-cover rounded border border-border"
+                      />
+                    ) : (
+                      <Paperclip size={12} />
+                    )}
+                  </a>
+                </div>
               )}
             </div>
           </div>

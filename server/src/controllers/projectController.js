@@ -1,4 +1,36 @@
-const { Project, User, Role } = require("../models");
+const { Project, User, Role, ProjectStatus, Task } = require("../models");
+
+// Default statuses that should be created for all projects
+const getDefaultStatuses = () => [
+  { 
+    name: "To Do", 
+    key: "todo",
+    order: 0,
+    isDefault: true,
+    isDeletable: false
+  },
+  {
+    name: "In Progress",
+    key: "inprogress",
+    order: 1,
+    isDefault: true,
+    isDeletable: false
+  },
+  {
+    name: "On Dev",
+    key: "ondev",
+    order: 2,
+    isDefault: true,
+    isDeletable: false
+  },
+  { 
+    name: "Done", 
+    key: "done",
+    order: 3,
+    isDefault: true,
+    isDeletable: false
+  },
+];
 
 const generateUniqueProjectKey = async (name) => {
   if (!name || typeof name !== 'string') return '';
@@ -87,6 +119,15 @@ exports.createProject = async (req, res) => {
       projectLeadId,
       status: status || 'Active',
     });
+
+    // Create default statuses for this project
+    const defaultStatuses = getDefaultStatuses();
+    for (const statusData of defaultStatuses) {
+      await ProjectStatus.create({
+        ...statusData,
+        projectId: project.id
+      });
+    }
 
     // Fetch project with project lead details
     const projectWithLead = await Project.findByPk(project.id, {
@@ -191,6 +232,22 @@ exports.getProjectById = async (req, res) => {
       });
     }
 
+    // Ensure project has default statuses (for backward compatibility with existing projects)
+    const existingStatuses = await ProjectStatus.findAll({
+      where: { projectId: project.id }
+    });
+    
+    if (existingStatuses.length === 0) {
+      // Initialize with default statuses for existing projects without statuses
+      const defaultStatuses = getDefaultStatuses();
+      for (const statusData of defaultStatuses) {
+        await ProjectStatus.create({
+          ...statusData,
+          projectId: project.id
+        });
+      }
+    }
+
     res.json({
       success: true,
       data: project
@@ -204,4 +261,184 @@ exports.getProjectById = async (req, res) => {
     });
   }
 };
+
+// Add custom status to project
+exports.addCustomStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, key } = req.body;
+
+    if (!id || !name || !key) {
+      return res.status(400).json({
+        success: false,
+        message: "Project ID, name, and key are required"
+      });
+    }
+
+    const project = await Project.findByPk(id);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found"
+      });
+    }
+
+    // Check if status with this key already exists for this project
+    const existingStatus = await ProjectStatus.findOne({
+      where: { projectId: id, key }
+    });
+    
+    if (existingStatus) {
+      return res.status(400).json({
+        success: false,
+        message: "Status with this key already exists"
+      });
+    }
+
+    // Get the highest order value and add 1
+    const maxOrderStatus = await ProjectStatus.findOne({
+      where: { projectId: id },
+      order: [['order', 'DESC']]
+    });
+    const order = maxOrderStatus ? maxOrderStatus.order + 1 : 0;
+
+    const newStatus = await ProjectStatus.create({
+      projectId: id,
+      name,
+      key,
+      order,
+      isDefault: false,
+      isDeletable: true
+    });
+
+    res.json({
+      success: true,
+      message: "Custom status added successfully",
+      data: newStatus
+    });
+  } catch (error) {
+    console.error("Add custom status error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to add custom status",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined
+    });
+  }
+};
+
+// Get all project statuses
+exports.getProjectStatuses = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Project ID is required"
+      });
+    }
+
+    const project = await Project.findByPk(id);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found"
+      });
+    }
+
+    // Get all statuses for this project, ordered by order field
+    const statuses = await ProjectStatus.findAll({
+      where: { projectId: id },
+      order: [['order', 'ASC']]
+    });
+
+    res.json({
+      success: true,
+      data: statuses
+    });
+  } catch (error) {
+    console.error("Get project statuses error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch project statuses",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined
+    });
+  }
+};
+
+// Delete custom status from project
+exports.deleteCustomStatus = async (req, res) => {
+  try {
+    const { id, statusId } = req.params;
+
+    if (!id || !statusId) {
+      return res.status(400).json({
+        success: false,
+        message: "Project ID and status ID are required"
+      });
+    }
+
+    const project = await Project.findByPk(id);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found"
+      });
+    }
+
+    const statusToDelete = await ProjectStatus.findOne({
+      where: { id: statusId, projectId: id }
+    });
+
+    if (!statusToDelete) {
+      return res.status(404).json({
+        success: false,
+        message: "Status not found"
+      });
+    }
+
+    // Check if it's a default status or not deletable
+    if (!statusToDelete.isDeletable || statusToDelete.isDefault) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot delete default statuses"
+      });
+    }
+
+    // Get the default status (first default status) to reassign tasks
+    const defaultStatus = await ProjectStatus.findOne({
+      where: { projectId: id, isDefault: true },
+      order: [['order', 'ASC']]
+    });
+
+    if (!defaultStatus) {
+      return res.status(400).json({
+        success: false,
+        message: "No default status found. Cannot delete status."
+      });
+    }
+
+    // Update all tasks with this status to the default status
+    await Task.update(
+      { statusId: defaultStatus.id },
+      { where: { projectId: id, statusId: statusId } }
+    );
+
+    // Delete the status
+    await statusToDelete.destroy();
+
+    res.json({
+      success: true,
+      message: "Custom status deleted successfully"
+    });
+  } catch (error) {
+    console.error("Delete custom status error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to delete custom status",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined
+    });
+  }
+};
+
 

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { useSelector, useDispatch } from "react-redux";
-import { fetchProjects } from "@/redux/slices/projectSlice";
+import { fetchProjects, fetchProjectStatuses } from "@/redux/slices/projectSlice";
 import { createTask as createTaskAction } from "@/redux/slices/taskSlice";
 import {
   Dialog,
@@ -32,12 +32,6 @@ const WORK_TYPES = [
   { value: "epic", label: "Epic" },
 ];
 
-const STATUSES = [
-  { value: "todo", label: "To Do" },
-  { value: "inprogress", label: "In Progress" },
-  { value: "done", label: "Done" },
-];
-
 export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const [formData, setFormData] = useState({
     project: "",
@@ -54,12 +48,17 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const dispatch = useDispatch();
   const { projects, loading: projectsLoading } = useSelector((state) => state.projects);
   const { user } = useSelector((state) => state.auth);
+  const { projectStatuses } = useSelector((state) => state.projects);
   
   useEffect(() => {
     if (open) {
       // Fetch projects if not already loaded
       if (!projects || projects.length === 0) {
         dispatch(fetchProjects({ limit: 100 }));
+      }
+      // Fetch project statuses if projectId is provided
+      if (projectId) {
+        dispatch(fetchProjectStatuses(projectId));
       }
       setFormData({
         project: projectId || "",
@@ -288,9 +287,9 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {STATUSES.map((status) => (
-                  <SelectItem key={status.value} value={status.value}>
-                    {status.label}
+                {projectStatuses.map((status) => (
+                  <SelectItem key={status.id} value={status.key}>
+                    {status.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -332,7 +331,22 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
           </div>
 
           {/* Due Date */}
-          <div className="space-y-2">
+          <div className="space-y-2 flex items-center gap-20">
+            {/* Assignee */}
+            <div className="flex items-center gap-2">
+            <label htmlFor="assignee" className="text-sm font-medium">
+              Assignee
+            </label>
+            <AssigneeSelector
+              value={formData.assignee}
+              onChange={(value) => handleChange("assignee", value || "unassigned")}
+              disabled={loading}
+              mode="select"
+              showAvatar={true}
+            />
+          </div>
+
+            <div>
             <label htmlFor="dueDate" className="text-sm font-medium">
               Due date
             </label>
@@ -344,20 +358,11 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
               disabled={loading}
               placeholder="Select date"
             />
+            </div>
+
           </div>
 
-          {/* Assignee */}
-          <div className="space-y-2">
-            <label htmlFor="assignee" className="text-sm font-medium">
-              Assignee
-            </label>
-            <AssigneeSelector
-              value={formData.assignee === "unassigned" ? null : formData.assignee}
-              onChange={(value) => handleChange("assignee", value || "unassigned")}
-              disabled={loading}
-              placeholder="Unassigned"
-            />
-          </div>
+
 
           {/* Attachment */}
           <div className="space-y-2">

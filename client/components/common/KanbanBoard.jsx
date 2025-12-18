@@ -7,9 +7,9 @@ import { motion } from "framer-motion";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 import { fetchTasksByProject, updateTask } from "@/redux/slices/taskSlice";
+import { fetchProjectStatuses } from "@/redux/slices/projectSlice";
 import TaskDetailPanel from "./TaskDetailPanel";
 import TaskCard from "./TaskCard";
-import { getStatusColumns } from "@/lib/taskConstants";
 
 const KanbanBoard = ({
   projectId,
@@ -21,32 +21,28 @@ const KanbanBoard = ({
   className,
 }) => {
   const dispatch = useDispatch();
-  const { tasks: tasksFromStore, loading: tasksLoading, error: tasksError } = useSelector((state) => state.tasks);
+  const { tasks, loading: tasksLoading, error: tasksError } = useSelector((state) => state.tasks);
+  const { projectStatuses, loading: statusesLoading, error: statusesError } = useSelector((state) => state.projects);
   const [draggedTask, setDraggedTask] = useState(null);
-  const [draggedOverColumn, setDraggedOverColumn] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [isDetailPanelOpen, setIsDetailPanelOpen] = useState(false);
+  
 
   // Fetch tasks when projectId changes
   useEffect(() => {
     if (projectId) {
       dispatch(fetchTasksByProject(projectId));
+      dispatch(fetchProjectStatuses(projectId));
     }
   }, [projectId, dispatch]);
 
   // Use custom columns or default status columns
-  const columns = customColumns || getStatusColumns();
-
-  // Map API tasks to component format
-  const tasks = tasksFromStore.map((task) => ({
-    id: task.id,
-    title: task.summary,
-    description: task.description || "",
-    status: task.status,
-    priority: task.priority,
-    assignee: task.assignee?.fullname || "Unassigned",
-    dueDate: task.dueDate || null,
+  const columns = projectStatuses.map((status) => ({
+    id: status.id,
+    title: status.name,
+    color: status.color,
   }));
+
 
   const handleDragStart = (e, task) => {
     setDraggedTask(task);
@@ -64,37 +60,34 @@ const KanbanBoard = ({
       e.target.style.opacity = "1";
     }
     setDraggedTask(null);
-    setDraggedOverColumn(null);
   };
 
-  const handleDragOver = (e, columnId) => {
+  const handleDragOver = (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    setDraggedOverColumn(columnId);
   };
 
-  const handleDragLeave = () => {
-    setDraggedOverColumn(null);
-  };
-
-  const handleDrop = async (e, statusName) => {
+  const handleDrop = async (e, statusId) => {
     e.preventDefault();
-    if (draggedTask && draggedTask.status !== statusName) {
-      const originalTask = tasksFromStore.find((t) => t.id === draggedTask.id);
-      if (originalTask) {
-        const result = await dispatch(updateTask({ id: originalTask.id, data: { status: statusName } }));
-        if (onTaskUpdate && result.type === "tasks/updateTask/fulfilled") {
-          onTaskUpdate(result.payload);
+    if (draggedTask) {
+      const currentStatusId = draggedTask.statusId || draggedTask.status?.id;
+      if (currentStatusId !== statusId) {
+        const result = await dispatch(updateTask({ id: draggedTask.id, data: { statusId: statusId } }));
+        if (result.type === "tasks/updateTask/fulfilled") {
+          // Refresh tasks after update
+          dispatch(fetchTasksByProject(projectId));
+          if (onTaskUpdate) {
+            onTaskUpdate(result.payload);
+          }
         }
       }
     }
     setDraggedTask(null);
-    setDraggedOverColumn(null);
   };
 
   const handleTaskClick = (task) => {
 
-    const fullTask = tasksFromStore.find((t) => t.id === task.id);
+    const fullTask = tasks.find((t) => t.id === task.id);
     if (fullTask) {
 
       if (onTaskClick) {
@@ -115,11 +108,14 @@ const KanbanBoard = ({
     }
   };
 
-  const getTasksByStatus = (statusName) => {
-    return tasks.filter((task) => task.status === statusName);
+  const getTasksByStatus = (statusId) => {
+    return tasks.filter((task) => {
+      return (task.statusId === statusId) || (task.status?.id === statusId);
+    });
   };
 
-  if (tasksLoading && tasks.length === 0) {
+  // Show loading if statuses or tasks are still loading
+  if ((statusesLoading || tasksLoading) && (projectStatuses.length === 0 || tasks.length === 0)) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-muted-foreground">Loading board...</div>
@@ -127,12 +123,24 @@ const KanbanBoard = ({
     );
   }
 
-  if (tasksError) {
+  if (tasksError || statusesError) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <div className="text-red-600 mb-2">Error loading tasks</div>
-          <div className="text-sm text-muted-foreground">{tasksError}</div>
+          <div className="text-red-600 mb-2">Error loading board</div>
+          <div className="text-sm text-muted-foreground">{tasksError || statusesError}</div>
+        </div>
+      </div>
+    );
+  }
+
+  // Show message if no statuses are available
+  if (projectStatuses.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center">
+          <div className="text-muted-foreground mb-2">No statuses found for this project</div>
+          <div className="text-sm text-muted-foreground">Please create project statuses first</div>
         </div>
       </div>
     );
@@ -151,8 +159,7 @@ const KanbanBoard = ({
             className={cn(
               "shrink-0 w-80 h-full flex flex-col rounded-lg bg-accent/50 transition-all duration-200"
             )}
-            onDragOver={(e) => handleDragOver(e, column.id)}
-            onDragLeave={handleDragLeave}
+            onDragOver={handleDragOver}
             onDrop={(e) => handleDrop(e, column.id)}
           >
             <div className="shrink-0 p-4 border-b border-border/50">
@@ -206,12 +213,13 @@ const KanbanBoard = ({
           task={selectedTask}
           isOpen={isDetailPanelOpen}
           onClose={handleClosePanel}
-          onStatusChange={async (taskId, newStatus) => {
-            await dispatch(updateTask({ id: taskId, data: { status: newStatus } }));
-            if (onTaskUpdate) {
-              const updatedTask = tasksFromStore.find((t) => t.id === taskId);
-              if (updatedTask) {
-                onTaskUpdate({ ...updatedTask, status: newStatus });
+          onStatusChange={async (taskId, newStatusId) => {
+            const result = await dispatch(updateTask({ id: taskId, data: { statusId: newStatusId } }));
+            if (result.type === "tasks/updateTask/fulfilled") {
+              // Refresh tasks after update
+              dispatch(fetchTasksByProject(projectId));
+              if (onTaskUpdate) {
+                onTaskUpdate(result.payload);
               }
             }
           }}

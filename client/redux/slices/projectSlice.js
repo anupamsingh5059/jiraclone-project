@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { api } from "../api";
+import { projectApi } from "../api/project-api";
 
 // Async thunks
 export const fetchProjects = createAsyncThunk(
@@ -46,10 +47,48 @@ export const fetchProjectById = createAsyncThunk(
   }
 );
 
+export const addCustomStatus = createAsyncThunk(
+  "projects/addCustomStatus",
+  async ({ projectId, statusData }, { rejectWithValue }) => {
+    try {
+      const response = await projectApi.addCustomStatus(projectId, statusData);
+      return { project: response.data, status: statusData };
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to add custom status");
+    }
+  }
+);
+
+export const fetchProjectStatuses = createAsyncThunk(
+  "projects/getProjectStatuses",
+  async (projectId, { rejectWithValue }) => {
+    try {
+      const response = await projectApi.getProjectStatuses(projectId);
+      console.log('response project statuses', response);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to fetch project statuses");
+    }
+  }
+);
+
+export const deleteCustomStatus = createAsyncThunk(
+  "projects/deleteCustomStatus",
+  async ({ projectId, statusId }, { rejectWithValue }) => {
+    try {
+      const response = await projectApi.deleteCustomStatus(projectId, statusId);
+      return { project: response.data, statusId };
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to delete custom status");
+    }
+  }
+);
+
 // Initial state
 const initialState = {
   projects: [],
   currentProject: null,
+  projectStatuses: [], // Array of statuses for current project
   pagination: {
     page: 1,
     limit: 10,
@@ -131,6 +170,68 @@ const projectSlice = createSlice({
         state.pagination.total += 1;
       })
       .addCase(createProject.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+
+    // Add custom status
+    builder
+      .addCase(addCustomStatus.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(addCustomStatus.fulfilled, (state, action) => {
+        state.loading = false;
+        if (state.currentProject?.id === action.payload.project.id) {
+          state.currentProject = action.payload.project;
+        }
+        // Update project in list if it exists
+        const projectIndex = state.projects.findIndex(p => p.id === action.payload.project.id);
+        if (projectIndex !== -1) {
+          state.projects[projectIndex] = action.payload.project;
+        }
+      })
+      .addCase(addCustomStatus.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+
+    // Delete custom status
+    builder
+      .addCase(deleteCustomStatus.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(deleteCustomStatus.fulfilled, (state, action) => {
+        state.loading = false;
+        if (state.currentProject?.id === action.payload.project.id) {
+          state.currentProject = action.payload.project;
+        }
+        // Update project in list if it exists
+        const projectIndex = state.projects.findIndex(p => p.id === action.payload.project.id);
+        if (projectIndex !== -1) {
+          state.projects[projectIndex] = action.payload.project;
+        }
+      })
+      .addCase(deleteCustomStatus.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+
+    // Fetch project statuses
+    builder
+      .addCase(fetchProjectStatuses.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchProjectStatuses.fulfilled, (state, action) => {
+        state.loading = false;
+        console.log('✅ fetchProjectStatuses fulfilled - Received data:', action.payload);
+        console.log('✅ fetchProjectStatuses - Data type:', Array.isArray(action.payload) ? 'Array' : typeof action.payload);
+        console.log('✅ fetchProjectStatuses - Data length:', Array.isArray(action.payload) ? action.payload.length : 'N/A');
+        state.projectStatuses = action.payload;
+      })
+      .addCase(fetchProjectStatuses.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
       });

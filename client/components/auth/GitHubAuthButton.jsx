@@ -7,7 +7,7 @@ export default function GitHubAuthButton() {
   const router = useRouter();
 
   const handleClick = () => {
-    router.push(`${process.env.NEXT_PUBLIC_API_URL}/auth/github`)
+    router.push(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/github`)
   };
 
   return (

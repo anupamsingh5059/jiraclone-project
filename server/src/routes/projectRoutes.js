@@ -4,7 +4,10 @@ const { authenticateJWT, requireJWT } = require("../middleware/auth");
 const {
   createProject,
   getAllProjects,
-  getProjectById
+  getProjectById,
+  getProjectStatuses,
+  addCustomStatus,
+  deleteCustomStatus,
 } = require("../controllers/projectController");
 
 // All routes require authentication
@@ -14,7 +17,16 @@ router.use(requireJWT);
 // Get all projects (authenticated users can view)
 router.get("/projects/getAllProjects", getAllProjects);
 
-// Get project by ID (authenticated users can view)
+// Get all project statuses (must come before /projects/:id)
+router.get("/projects/:id/statuses", getProjectStatuses);
+
+// Add custom status to project (must come before /projects/:id)
+router.post("/projects/:id/statuses", addCustomStatus);
+
+// Delete custom status from project (must come before /projects/:id)
+router.delete("/projects/:id/statuses/:statusId", deleteCustomStatus);
+
+// Get project by ID (authenticated users can view) - must be last
 router.get("/projects/:id", getProjectById);
 
 // Create project (admin or manager only)

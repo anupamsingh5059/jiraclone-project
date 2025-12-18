@@ -15,15 +15,18 @@ module.exports = function task(sequelize) {
         key: 'id'
       }
     },
+    statusId: {
+      type: DataTypes.UUID,
+      allowNull: false,
+      references: {
+        model: 'project_statuses',
+        key: 'id'
+      }
+    },
     workType: {
       type: DataTypes.ENUM('task', 'bug', 'story', 'epic'),
       allowNull: false,
       defaultValue: 'task'
-    },
-    status: {
-      type: DataTypes.ENUM('todo', 'inprogress', 'inreview', 'done'),
-      allowNull: false,
-      defaultValue: 'todo'
     },
     summary: {
       type: DataTypes.STRING(500),

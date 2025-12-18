@@ -30,20 +30,51 @@ import {
 } from "@/components/ui/Select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/Separator";
-import Avatar from "@/components/ui/Avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
-import {
-  getPriorityConfig,
-  getStatusConfig,
-  getWorkTypeConfig,
-  TASK_STATUSES,
-} from "@/lib/taskConstants";
 import {
   getInitials,
   formatDate,
   formatTaskKey,
   formatStatusLabel,
 } from "@/lib/taskUtils";
+
+// Priority configuration
+const TASK_PRIORITIES = {
+  high: { label: "High", color: "destructive", value: "high" },
+  medium: { label: "Medium", color: "warning", value: "medium" },
+  low: { label: "Low", color: "info", value: "low" },
+};
+
+// Work type configuration
+const TASK_WORK_TYPES = {
+  task: { label: "Task", icon: "📋", value: "task" },
+  bug: { label: "Bug", icon: "🐛", value: "bug" },
+  story: { label: "Story", icon: "📖", value: "story" },
+  epic: { label: "Epic", icon: "🎯", value: "epic" },
+};
+
+const getPriorityConfig = (priority) => {
+  return TASK_PRIORITIES[priority] || TASK_PRIORITIES.medium;
+};
+
+const getStatusConfig = (statusId, projectStatuses = []) => {
+  const status = projectStatuses.find(s => s.id === statusId);
+  if (status) {
+    return status;
+  }
+  // Fallback to a default status if not found
+  return {
+    id: statusId,
+    title: statusId,
+    color: "#6B7280",
+    className: "bg-gray-100 text-gray-800"
+  };
+};
+
+const getWorkTypeConfig = (workType) => {
+  return TASK_WORK_TYPES[workType] || TASK_WORK_TYPES.task;
+};
 import TaskDetailsCard from "./TaskDetailsCard";
 
 
@@ -56,6 +87,14 @@ const TaskDetailPanel = ({ task, isOpen, onClose, customSections, className, onS
   const [commentText, setCommentText] = useState("");
 
   if (!task) return null;
+
+  // Default statuses (should ideally come from project)
+  const defaultStatuses = [
+    { id: "todo", title: "To Do" },
+    { id: "inprogress", title: "In Progress" },
+    { id: "inreview", title: "In Review" },
+    { id: "done", title: "Done" },
+  ];
 
   const statusConfig = getStatusConfig(task.status);
 
@@ -126,7 +165,7 @@ const TaskDetailPanel = ({ task, isOpen, onClose, customSections, className, onS
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.values(TASK_STATUSES).map((status) => {
+                  {defaultStatuses.map((status) => {
                     const itemStatusConfig = getStatusConfig(status.id);
                     return (
                       <SelectItem key={status.id} value={status.id} className="text-sm">
@@ -303,9 +342,9 @@ const TaskDetailPanel = ({ task, isOpen, onClose, customSections, className, onS
                 {/* Comment input */}
                 <div className="flex items-start gap-3">
                   <Avatar className="h-8 w-8 shrink-0">
-                    <Avatar.Fallback className="text-xs">
+                    <AvatarFallback className="text-xs">
                       {getInitials(task.createdBy?.fullname || "U")}
-                    </Avatar.Fallback>
+                    </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 space-y-3">
                     <textarea

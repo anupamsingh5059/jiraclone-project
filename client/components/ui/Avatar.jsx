@@ -1,46 +1,41 @@
-import { cn } from "@/lib/utils";
-import Image from "next/image";
+"use client"
 
-const Avatar = ({ className, ...props }) => {
-  return (
-    <div
-      className={cn(
-        "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full",
-        className
-      )}
-      {...props}
-    />
-  );
-};
+import * as React from "react"
+import * as AvatarPrimitive from "@radix-ui/react-avatar"
 
-const AvatarImage = ({ className, src, alt, ...props }) => {
-  return (
-    <Image
-      src={src}
-      alt={alt || ""}
-      fill
-      className={cn("object-cover", className)}
-      {...props}
-    />
-  );
-};
+import { cn } from "@/lib/utils"
 
-const AvatarFallback = ({ className, children, ...props }) => {
-  return (
-    <div
-      className={cn(
-        "flex h-full w-full items-center justify-center rounded-full bg-linear-to-br from-blue-500 to-indigo-600 text-white font-semibold",
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-};
+const Avatar = React.forwardRef(({ className, ...props }, ref) => (
+  <AvatarPrimitive.Root
+    ref={ref}
+    className={cn(
+      "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full",
+      className
+    )}
+    {...props}
+  />
+))
+Avatar.displayName = AvatarPrimitive.Root.displayName
 
-Avatar.Image = AvatarImage;
-Avatar.Fallback = AvatarFallback;
+const AvatarImage = React.forwardRef(({ className, ...props }, ref) => (
+  <AvatarPrimitive.Image
+    ref={ref}
+    className={cn("aspect-square h-full w-full", className)}
+    {...props}
+  />
+))
+AvatarImage.displayName = AvatarPrimitive.Image.displayName
 
-export default Avatar;
+const AvatarFallback = React.forwardRef(({ className, ...props }, ref) => (
+  <AvatarPrimitive.Fallback
+    ref={ref}
+    className={cn(
+      "flex h-full w-full items-center justify-center rounded-full bg-muted",
+      className
+    )}
+    {...props}
+  />
+))
+AvatarFallback.displayName = AvatarPrimitive.Fallback.displayName
 
+export { Avatar, AvatarImage, AvatarFallback }

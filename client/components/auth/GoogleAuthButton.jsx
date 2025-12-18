@@ -7,7 +7,7 @@ export default function GoogleAuthButton() {
   const router = useRouter();
 
   const handleClick = () => {
-    router.push(`${process.env.NEXT_PUBLIC_API_URL}/auth/google`)
+    router.push(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`)
   };
 
   return (

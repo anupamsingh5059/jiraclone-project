@@ -1,4 +1,4 @@
-import { get, post } from "../axiosConfig";
+import { get, post, del } from "../axiosConfig";
 import { convertPagination } from "@/lib/utils";
 
 export const projectApi = {
@@ -10,5 +10,11 @@ export const projectApi = {
   getProjectById: (id) => get(`/projects/${id}`),
 
   createProject: (data) => post("/projects/createProject", data),
+
+  getProjectStatuses: (projectId) => get(`/projects/${projectId}/statuses`),
+
+  addCustomStatus: (projectId, statusData) => post(`/projects/${projectId}/statuses`, statusData),
+
+  deleteCustomStatus: (projectId, statusId) => del(`/projects/${projectId}/statuses/${statusId}`),
 };
 

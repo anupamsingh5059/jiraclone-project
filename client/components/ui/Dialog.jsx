@@ -122,7 +122,7 @@ const DialogContent = React.forwardRef(({ className, children, ...props }, ref) 
       <div
         ref={contentRef}
         className={cn(
-          "relative z-50 grid w-full max-w-lg gap-4 border bg-card text-card-foreground p-6 shadow-lg rounded-lg animate-in fade-in-0 zoom-in-95 slide-in-from-left-1/2 slide-in-from-top-[48%] duration-200",
+          "relative z-100 grid w-full max-w-lg gap-4 border bg-card text-card-foreground p-6 shadow-lg rounded-lg animate-in fade-in-0 zoom-in-95 slide-in-from-left-1/2 slide-in-from-top-[48%] duration-200",
           className
         )}
         {...props}

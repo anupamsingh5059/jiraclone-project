@@ -11,7 +11,7 @@ import {
   LogOut,
   ChevronRight,
 } from "lucide-react";
-import Avatar from "@/components/ui/Avatar";
+// import Avatar from "@/components/ui/Avatar";
 import {
   Sidebar,
   SidebarContent,
@@ -141,11 +141,11 @@ const SidebarComponent = ({ user, onLogout, currentView, onViewChange }) => {
               tooltip="Account"
               data-state={isProfileSubmenuOpen ? "open" : "closed"}
             >
-              <Avatar className="h-8 w-8 rounded-lg">
+              {/* <Avatar className="h-8 w-8 rounded-lg">
                 <Avatar.Fallback className="rounded-lg">
                   {(user?.fullname || user?.email || "U")[0].toUpperCase()}
                 </Avatar.Fallback>
-              </Avatar>
+              </Avatar> */}
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">
                   {user?.fullname || "User"}

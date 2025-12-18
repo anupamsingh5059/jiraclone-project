@@ -1,57 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSelector, useDispatch } from "react-redux";
-import { fetchProjectById } from "@/redux/slices/projectSlice";
 import { Button } from "@/components/ui/Button";
 import { Plus } from "lucide-react";
 import CreateTicketModal from "@/components/projects/CreateTicketModal";
 import KanbanBoard from "@/components/common/KanbanBoard";
+import { fetchTasksByProject } from "@/redux/slices/taskSlice";
+import { fetchProjectStatuses, fetchProjectById } from "@/redux/slices/projectSlice";
 
 export default function ProjectBoardPage() {
   const params = useParams();
   const router = useRouter();
   const dispatch = useDispatch();
-  const { currentProject, loading, error } = useSelector((state) => state.projects);
-  const hasFetchedRef = useRef(false);
+  const { currentProject, projectStatuses} = useSelector((state) => state.projects);
   const [isCreateTicketOpen, setIsCreateTicketOpen] = useState(false);
-
-  const projectId = params?.id;
+  const projectId = useMemo(() => params?.id, [params?.id]);
 
   useEffect(() => {
-    if (projectId && !hasFetchedRef.current) {
-      hasFetchedRef.current = true;
+    if (projectId) {
       dispatch(fetchProjectById(projectId));
+      dispatch(fetchTasksByProject(projectId));
+      dispatch(fetchProjectStatuses(projectId));
     }
   }, [projectId, dispatch]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-muted-foreground">Loading project board...</div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="text-red-600 mb-2">Error loading project</div>
-          <div className="text-sm text-muted-foreground">{error}</div>
-          <button
-            onClick={() => router.push("/projects")}
-            className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded-md"
-          >
-            Back to Projects
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!currentProject) {
+  if (!projectId) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
@@ -63,6 +38,15 @@ export default function ProjectBoardPage() {
             Back to Projects
           </button>
         </div>
+      </div>
+    );
+  }
+
+  // Show loading if we don't have currentProject or projectStatuses yet
+  if (!currentProject || projectStatuses.length === 0) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-muted-foreground">Loading project board...</div>
       </div>
     );
   }

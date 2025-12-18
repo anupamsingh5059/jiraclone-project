@@ -33,9 +33,19 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 
-// Serve uploaded files statically
+// Serve uploaded files statically - MUST be before authentication middleware
+// This makes uploads publicly accessible without authentication
 const path = require("node:path");
-app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+const uploadsPath = path.join(__dirname, "../uploads");
+
+// Public route for uploads - no authentication required
+app.use("/uploads", (req, res, next) => {
+  // Set CORS headers for uploads
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  next();
+}, express.static(uploadsPath));
 
 /* =======================
    COOKIE PARSER

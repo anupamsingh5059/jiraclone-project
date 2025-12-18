@@ -1,9 +1,9 @@
-const { Task, Project, User } = require("../models");
+const { Task, Project, User, ProjectStatus } = require("../models");
 
 // Create a new task
 exports.createTask = async (req, res) => {
   try {
-    const { projectId, workType, status, summary, description, dueDate, assigneeId, priority } = req.body;
+    const { projectId, workType, statusId, summary, description, dueDate, assigneeId, priority } = req.body;
 console.log("req.body", req.body);
     // Validate required fields
     if (!projectId || !summary) {
@@ -29,6 +29,33 @@ console.log("req.body", req.body);
         success: false,
         message: "Project not found"
       });
+    }
+
+    // If statusId not provided, get the first default status for this project
+    let finalStatusId = statusId;
+    if (!finalStatusId) {
+      const defaultStatus = await ProjectStatus.findOne({
+        where: { projectId, isDefault: true },
+        order: [['order', 'ASC']]
+      });
+      if (!defaultStatus) {
+        return res.status(400).json({
+          success: false,
+          message: "No default status found for this project. Please provide a statusId."
+        });
+      }
+      finalStatusId = defaultStatus.id;
+    } else {
+      // Verify statusId exists and belongs to this project
+      const status = await ProjectStatus.findOne({
+        where: { id: finalStatusId, projectId }
+      });
+      if (!status) {
+        return res.status(404).json({
+          success: false,
+          message: "Status not found or does not belong to this project"
+        });
+      }
     }
 
     // Verify assignee exists if provided
@@ -58,8 +85,8 @@ console.log("req.body", req.body);
     // Create task
     const task = await Task.create({
       projectId,
+      statusId: finalStatusId,
       workType: workType || 'task',
-      status: status || 'todo',
       summary,
       description: description || null,
       dueDate: dueDate || null,
@@ -76,6 +103,11 @@ console.log("req.body", req.body);
           model: Project,
           as: 'project',
           attributes: ['id', 'name', 'key']
+        },
+        {
+          model: ProjectStatus,
+          as: 'status',
+          attributes: ['id', 'name', 'key', 'order']
         },
         {
           model: User,
@@ -130,6 +162,11 @@ exports.getTasksByProject = async (req, res) => {
     const tasks = await Task.findAll({ where: { projectId },
       include: [
         {
+          model: ProjectStatus,
+          as: 'status',
+          attributes: ['id', 'name', 'key', 'order']
+        },
+        {
           model: User,
           as: 'assignee',
           attributes: ['id', 'email', 'fullname'],
@@ -176,6 +213,11 @@ exports.getTaskById = async (req, res) => {
           model: Project,
           as: 'project',
           attributes: ['id', 'name', 'key']
+        },
+        {
+          model: ProjectStatus,
+          as: 'status',
+          attributes: ['id', 'name', 'key', 'order']
         },
         {
           model: User,
@@ -233,6 +275,19 @@ exports.updateTask = async (req, res) => {
       });
     }
 
+    // If statusId is being updated, verify it exists and belongs to the project
+    if (updateData.statusId) {
+      const status = await ProjectStatus.findOne({
+        where: { id: updateData.statusId, projectId: task.projectId }
+      });
+      if (!status) {
+        return res.status(404).json({
+          success: false,
+          message: "Status not found or does not belong to this project"
+        });
+      }
+    }
+
     // Update task
     await task.update(updateData);
 
@@ -243,6 +298,11 @@ exports.updateTask = async (req, res) => {
           model: Project,
           as: 'project',
           attributes: ['id', 'name', 'key']
+        },
+        {
+          model: ProjectStatus,
+          as: 'status',
+          attributes: ['id', 'name', 'key', 'order']
         },
         {
           model: User,

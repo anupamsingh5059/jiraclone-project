@@ -7,6 +7,7 @@ export const fetchTasksByProject = createAsyncThunk(
   async (projectId, { rejectWithValue }) => {
     try {
       const response = await api.getTasksByProject(projectId);
+      console.log('response', response);
       return response.data;
     } catch (error) {
       return rejectWithValue(error.message || "Failed to fetch tasks");
