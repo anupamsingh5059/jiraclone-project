@@ -7,6 +7,7 @@ const {
   getProjectById,
   getProjectStatuses,
   addCustomStatus,
+  updateCustomStatus,
   deleteCustomStatus,
 } = require("../controllers/projectController");
 
@@ -22,6 +23,9 @@ router.get("/projects/:id/statuses", getProjectStatuses);
 
 // Add custom status to project (must come before /projects/:id)
 router.post("/projects/:id/statuses", addCustomStatus);
+
+// Update custom status from project (must come before /projects/:id)
+router.put("/projects/:id/statuses/:statusId", updateCustomStatus);
 
 // Delete custom status from project (must come before /projects/:id)
 router.delete("/projects/:id/statuses/:statusId", deleteCustomStatus);

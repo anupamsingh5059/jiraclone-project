@@ -2,101 +2,45 @@
 
 import PropTypes from "prop-types";
 import { useState } from "react";
-import {
-  FileText,
-  Paperclip,
-  Lock,
-  Eye,
-  Share2,
-  MoreHorizontal,
-  Zap,
-  Sparkles,
-  Hexagon,
-  Plus,
-  ChevronRight,
-  ChevronDown,
-  CheckSquare2,
-  Link2,
-} from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Badge } from "@/components/ui/Badge";
+import { FileText, Paperclip, CheckSquare2, Link2, Plus, Edit2, Check, X, Download, Eye, File } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/Button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/Select";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/Separator";
-import { Avatar, AvatarFallback } from "@/components/ui/Avatar";
-import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
 import {
-  getInitials,
-  formatDate,
-  formatTaskKey,
-  formatStatusLabel,
-} from "@/lib/taskUtils";
-
-// Priority configuration
-const TASK_PRIORITIES = {
-  high: { label: "High", color: "destructive", value: "high" },
-  medium: { label: "Medium", color: "warning", value: "medium" },
-  low: { label: "Low", color: "info", value: "low" },
-};
-
-// Work type configuration
-const TASK_WORK_TYPES = {
-  task: { label: "Task", icon: "📋", value: "task" },
-  bug: { label: "Bug", icon: "🐛", value: "bug" },
-  story: { label: "Story", icon: "📖", value: "story" },
-  epic: { label: "Epic", icon: "🎯", value: "epic" },
-};
-
-const getPriorityConfig = (priority) => {
-  return TASK_PRIORITIES[priority] || TASK_PRIORITIES.medium;
-};
-
-const getStatusConfig = (statusId, projectStatuses = []) => {
-  const status = projectStatuses.find(s => s.id === statusId);
-  if (status) {
-    return status;
-  }
-  // Fallback to a default status if not found
-  return {
-    id: statusId,
-    title: statusId,
-    color: "#6B7280",
-    className: "bg-gray-100 text-gray-800"
-  };
-};
-
-const getWorkTypeConfig = (workType) => {
-  return TASK_WORK_TYPES[workType] || TASK_WORK_TYPES.task;
-};
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/Dialog";
+import { cn } from "@/lib/utils";
+import TaskHeader from "./TaskHeader";
+import TaskStatusSelector from "./TaskStatusSelector";
+import CollapsibleSection from "./CollapsibleSection";
 import TaskDetailsCard from "./TaskDetailsCard";
+import TaskActivitySection from "./TaskActivitySection";
 
-
-const TaskDetailPanel = ({ task, isOpen, onClose, customSections, className, onStatusChange }) => {
-  const [activeTab, setActiveTab] = useState("comments");
+// TaskContent component - moved outside to avoid recreation on each render
+const TaskContent = ({
+  task,
+  isMaximized,
+  onToggleMaximize,
+  onClose,
+  onStatusChange,
+  onAssigneeChange,
+  onSummaryChange,
+  onDescriptionChange,
+  onDueDateChange,
+  onPriorityChange,
+  projectStatuses,
+}) => {
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(true);
   const [isAttachmentsExpanded, setIsAttachmentsExpanded] = useState(true);
   const [isSubtasksExpanded, setIsSubtasksExpanded] = useState(false);
   const [isLinkedItemsExpanded, setIsLinkedItemsExpanded] = useState(true);
-  const [commentText, setCommentText] = useState("");
-
-  if (!task) return null;
-
-  // Default statuses (should ideally come from project)
-  const defaultStatuses = [
-    { id: "todo", title: "To Do" },
-    { id: "inprogress", title: "In Progress" },
-    { id: "inreview", title: "In Review" },
-    { id: "done", title: "Done" },
-  ];
-
-  const statusConfig = getStatusConfig(task.status);
+  const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const [description, setDescription] = useState(() => task.description || "");
 
   const handleStatusChange = (newStatus) => {
     if (onStatusChange) {
@@ -104,269 +48,381 @@ const TaskDetailPanel = ({ task, isOpen, onClose, customSections, className, onS
     }
   };
 
+  const handleDescriptionSave = () => {
+    if (onDescriptionChange && description !== task.description) {
+      onDescriptionChange(task.id, description);
+    }
+    setIsEditingDescription(false);
+  };
+
+  const handleDescriptionCancel = () => {
+    setDescription(task.description || "");
+    setIsEditingDescription(false);
+  };
+
+  const handleStartEditDescription = () => {
+    setDescription(task.description || "");
+    setIsEditingDescription(true);
+  };
+
+  const getAttachmentUrl = (attachment) => {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "";
+    return `${baseUrl}${attachment.path}`;
+  };
+
   return (
-    <Sheet open={isOpen} onOpenChange={onClose}>
-      <SheetContent
-        side="right"
-        className="w-full sm:max-w-lg overflow-y-auto p-0"
-      >
-        {/* Header */}
-        <SheetHeader className="sticky top-0 z-20 bg-background border-b shadow-sm">
-          <div className="px-5 py-4">
-            {/* Top bar with task key and actions */}
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-muted-foreground">
-                  {formatTaskKey(task.project?.key, task.id)}
-                </span>
-                <Badge variant={getPriorityConfig(task.priority).color || "secondary"} className="text-xs">
-                  {getPriorityConfig(task.priority).label || task.priority}
-                </Badge>
-                <span className="text-xs px-2 py-0.5 rounded bg-muted">
-                  {getWorkTypeConfig(task.workType).icon} {getWorkTypeConfig(task.workType).label || task.workType}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon-sm" className="h-8 w-8 hover:bg-muted">
-                  <Lock className="h-4 w-4" />
-                </Button>
-                <Button variant="ghost" size="icon-sm" className="h-8 w-8 hover:bg-muted relative">
-                  <Eye className="h-4 w-4" />
-                  <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center">
-                    1
-                  </span>
-                </Button>
-                <Button variant="ghost" size="icon-sm" className="h-8 w-8 hover:bg-muted">
-                  <Share2 className="h-4 w-4" />
-                </Button>
-                <Button variant="ghost" size="icon-sm" className="h-8 w-8 hover:bg-muted">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </div>
+    <>
+      {/* Header */}
+      <TaskHeader
+        task={task}
+        isMaximized={isMaximized}
+        onToggleMaximize={onToggleMaximize}
+        onClose={onClose}
+        onSummaryChange={onSummaryChange}
+        onPriorityChange={onPriorityChange}
+      />
+
+        <div className="px-5 py-4">
+        {/* Status Selector */}
+        <div className="mb-4">
+          <TaskStatusSelector
+            currentStatus={task.status}
+            statuses={projectStatuses}
+            onStatusChange={handleStatusChange}
+          />
             </div>
 
-            {/* Title */}
-            <SheetTitle className="text-lg font-semibold mb-4 pr-8 leading-tight">
-              {task.summary}
-            </SheetTitle>
-
-            {/* Action buttons row */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <Select value={task.status} onValueChange={handleStatusChange}>
-                <SelectTrigger className="h-8 px-3 min-w-[120px] border-0 bg-transparent hover:bg-muted/50">
-                  <SelectValue>
-                    {task.status ? (
-                      <Badge className={cn("text-xs px-2 py-1 font-medium", statusConfig.className)}>
-                        {formatStatusLabel(task.status)}
-                      </Badge>
-                    ) : (
-                      "Select status"
-                    )}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {defaultStatuses.map((status) => {
-                    const itemStatusConfig = getStatusConfig(status.id);
-                    return (
-                      <SelectItem key={status.id} value={status.id} className="text-sm">
-                        <div className="flex items-center gap-2">
-                          <Badge className={cn("text-xs px-2 py-0.5", itemStatusConfig.className)}>
-                            {status.title}
-                          </Badge>
-                        </div>
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-
-              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 hover:bg-muted">
-                <Zap className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 hover:bg-muted">
-                <Sparkles className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 hover:bg-muted">
-                <Hexagon className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 hover:bg-muted">
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </SheetHeader>
-
-        <div className="px-5 py-4 space-y-6">
+        <div className="space-y-6 overflow-y-auto">
           {/* Description Section */}
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
-              className="flex items-center gap-2 w-full text-left hover:bg-muted/50 p-2 rounded-md transition-colors group"
-            >
-              {isDescriptionExpanded ? (
-                <ChevronDown className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
-              )}
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold">Description</h3>
-            </button>
-            {isDescriptionExpanded && (
-              <div className="ml-6">
-                <div className="text-sm text-foreground whitespace-pre-wrap bg-muted/30 p-4 rounded-md border border-border/50">
-                  {task.description || (
-                    <span className="text-muted-foreground italic text-sm">No description provided</span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <Separator className="my-2" />
-
-          {/* Attachments Section */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setIsAttachmentsExpanded(!isAttachmentsExpanded)}
-                className="flex items-center gap-2 flex-1 text-left hover:bg-muted/50 p-2 rounded-md transition-colors group"
+          <CollapsibleSection
+            title="Description"
+            icon={FileText}
+            isExpanded={isDescriptionExpanded}
+            onToggle={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
+            actionButton={
+              isEditingDescription ? (
+            <div className="flex items-center gap-1">
+              <Button 
+                variant="ghost" 
+                size="icon-sm" 
+                    className="h-7 w-7 hover:bg-muted"
+                    onClick={handleDescriptionSave}
+                    title="Save"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+              </Button>
+              <Button 
+                variant="ghost" 
+                size="icon-sm" 
+                    className="h-7 w-7 hover:bg-muted"
+                    onClick={handleDescriptionCancel}
+                    title="Cancel"
               >
-                {isAttachmentsExpanded ? (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
+                    <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="h-7 w-7 hover:bg-muted"
+                  onClick={handleStartEditDescription}
+                  title="Edit description"
+                >
+                  <Edit2 className="h-3.5 w-3.5" />
+            </Button>
+              )
+            }
+          >
+            {isEditingDescription ? (
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                onBlur={handleDescriptionSave}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    handleDescriptionCancel();
+                  }
+                }}
+                className="text-sm min-h-[120px] bg-background"
+                placeholder="Enter task description..."
+                autoFocus
+              />
+            ) : (
+              <div className="text-sm text-foreground whitespace-pre-wrap bg-muted/30 p-4 rounded-md border border-border/50 min-h-[60px]">
+                {task.description || (
+                  <span className="text-muted-foreground italic text-sm">
+                    No description provided
+                  </span>
                 )}
-                <Paperclip className="h-4 w-4 text-muted-foreground" />
-                <h3 className="text-sm font-semibold">Attachments</h3>
-              </button>
-              <Button variant="ghost" size="icon-sm" className="h-7 w-7 hover:bg-muted">
+            </div>
+          )}
+          </CollapsibleSection>
+
+        <Separator className="my-2" />
+
+        {/* Attachments Section */}
+          <CollapsibleSection
+            title="Attachments"
+            icon={Paperclip}
+            isExpanded={isAttachmentsExpanded}
+            onToggle={() => setIsAttachmentsExpanded(!isAttachmentsExpanded)}
+            actionButton={
+              <Button variant="ghost" size="icon-sm" className="h-7 w-7 hover:bg-muted" title="Add attachment">
                 <Plus className="h-3.5 w-3.5" />
               </Button>
-            </div>
-            {isAttachmentsExpanded && (
-              <div className="ml-6">
-                <div className="text-sm text-muted-foreground">
-                  <div className="mb-3 p-3 bg-muted/30 rounded-md">
-                    No attachments yet
-                  </div>
-                </div>
-              </div>
-            )}
+            }
+          >
+            <div className="text-sm text-muted-foreground space-y-2">
+              {task.attachments && task.attachments.length > 0 ? (
+                task.attachments.map((attachment) => {
+                  const attachmentKey = attachment.filename || attachment.path || `${attachment.originalName}-${attachment.uploadedAt}`;
+                  const attachmentUrl = getAttachmentUrl(attachment);
+                  const isImage = attachment.mimetype?.startsWith("image/");
+                  
+                  return (
+                    <div
+                      key={attachmentKey}
+                      className="flex items-center gap-3 p-3 bg-muted/30 rounded-md border border-border/50 hover:bg-muted/50 transition-colors"
+                    >
+                      {isImage ? (
+                        <div className="relative w-16 h-16 rounded overflow-hidden shrink-0">
+                          <img
+                            src={attachmentUrl}
+                            alt={attachment.originalName || "Attachment"}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-16 h-16 rounded bg-muted flex items-center justify-center shrink-0">
+                          <File className="h-6 w-6 text-muted-foreground" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-foreground truncate">
+                          {attachment.originalName || attachment.filename || "Attachment"}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {attachment.size ? `${(attachment.size / 1024).toFixed(1)} KB` : ""}
+                          {attachment.uploadedAt && ` • ${new Date(attachment.uploadedAt).toLocaleDateString()}`}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isImage && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="h-8 w-8"
+                            onClick={() => window.open(attachmentUrl, "_blank")}
+                            title="View"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="h-8 w-8"
+                          onClick={() => {
+                            const link = document.createElement("a");
+                            link.href = attachmentUrl;
+                            link.download = attachment.originalName || attachment.filename;
+                            link.click();
+                          }}
+                          title="Download"
+                        >
+                          <Download className="h-4 w-4" />
+            </Button>
           </div>
-
-          <Separator className="my-2" />
-
-          {/* Subtasks Section */}
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => setIsSubtasksExpanded(!isSubtasksExpanded)}
-              className="flex items-center gap-2 w-full text-left hover:bg-muted/50 p-2 rounded-md transition-colors group"
-            >
-              {isSubtasksExpanded ? (
-                <ChevronDown className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
-              )}
-              <CheckSquare2 className="h-4 w-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold">Subtasks</h3>
-            </button>
-            {isSubtasksExpanded && (
-              <div className="ml-6 text-sm text-muted-foreground">
-                <div className="flex items-center gap-2 p-3 bg-muted/30 rounded-md">
-                  <span>No subtasks</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <Separator className="my-2" />
-
-          {/* Linked work items */}
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => setIsLinkedItemsExpanded(!isLinkedItemsExpanded)}
-              className="flex items-center gap-2 w-full text-left hover:bg-muted/50 p-2 rounded-md transition-colors group"
-            >
-              {isLinkedItemsExpanded ? (
-                <ChevronDown className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
-              )}
-              <Link2 className="h-4 w-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold">Linked work items</h3>
-            </button>
-            {isLinkedItemsExpanded && (
-              <div className="ml-6 text-sm text-muted-foreground">
-                <div className="p-3 bg-muted/30 rounded-md">
-                  <span className="text-muted-foreground">Add linked work item</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <Separator className="my-2" />
-
-          {/* Details Section */}
-          <TaskDetailsCard task={task} defaultExpanded={true} />
-
-          <Separator className="my-2" />
-
-          {/* Activity Section */}
-          <div className="space-y-4">
-            <div className="text-xs text-muted-foreground space-y-1">
-              <div>Created {formatDate(task.createdAt, { emptyText: "Unknown" })}</div>
-              {task.updatedAt && (
-                <div>Updated {formatDate(task.updatedAt, { emptyText: "Unknown" })}</div>
-              )}
-            </div>
-
-            <h3 className="text-sm font-semibold">Activity</h3>
-
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <div className="flex items-center justify-between mb-4">
-                <TabsList className="h-9 bg-muted/50">
-                  <TabsTrigger value="comments" className="text-xs px-3 py-1.5">Comments</TabsTrigger>
-                  <TabsTrigger value="history" className="text-xs px-3 py-1.5">History</TabsTrigger>
-                  <TabsTrigger value="worklog" className="text-xs px-3 py-1.5">Work log</TabsTrigger>
-                </TabsList>
-                <Button variant="ghost" size="icon-sm" className="h-8 w-8 hover:bg-muted">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </div>
-
-              <TabsContent value="comments" className="space-y-4 mt-4">
-                {/* Comment input */}
-                <div className="flex items-start gap-3">
-                  <Avatar className="h-8 w-8 shrink-0">
-                    <AvatarFallback className="text-xs">
-                      {getInitials(task.createdBy?.fullname || "U")}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 space-y-3">
-                    <textarea
-                      placeholder="Add a comment..."
-                      value={commentText}
-                      onChange={(e) => setCommentText(e.target.value)}
-                      className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
-                      rows={3}
-                    />
-                    <div className="flex items-center justify-end">
-                      <Button size="sm" className="h-8 px-4">
-                        Comment
-                      </Button>
                     </div>
-                  </div>
+                  );
+                })
+              ) : (
+                <div className="mb-3 p-3 bg-muted/30 rounded-md">
+                  No attachments yet
                 </div>
-              </TabsContent>
-            </Tabs>
-          </div>
+              )}
+            </div>
+          </CollapsibleSection>
+
+        <Separator className="my-2" />
+
+        {/* Subtasks Section */}
+          <CollapsibleSection
+            title="Subtasks"
+            icon={CheckSquare2}
+            isExpanded={isSubtasksExpanded}
+            onToggle={() => setIsSubtasksExpanded(!isSubtasksExpanded)}
+          >
+            <div className="text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 p-3 bg-muted/30 rounded-md">
+                <span>No subtasks</span>
+              </div>
+            </div>
+          </CollapsibleSection>
+
+        <Separator className="my-2" />
+
+        {/* Linked work items */}
+          <CollapsibleSection
+            title="Linked work items"
+            icon={Link2}
+            isExpanded={isLinkedItemsExpanded}
+            onToggle={() => setIsLinkedItemsExpanded(!isLinkedItemsExpanded)}
+          >
+            <div className="text-sm text-muted-foreground">
+              <div className="p-3 bg-muted/30 rounded-md">
+                <span className="text-muted-foreground">Add linked work item</span>
+              </div>
+            </div>
+          </CollapsibleSection>
+
+        <Separator className="my-2" />
+
+        {/* Details Section */}
+          <TaskDetailsCard 
+            task={task} 
+            defaultExpanded={true}
+            onAssigneeChange={onAssigneeChange}
+            onDueDateChange={onDueDateChange}
+          />
+
+        <Separator className="my-2" />
+
+        {/* Activity Section */}
+          <TaskActivitySection task={task} />
         </div>
-      </SheetContent>
-    </Sheet>
+      </div>
+    </>
+  );
+};
+
+TaskContent.propTypes = {
+  task: PropTypes.shape({
+    id: PropTypes.string,
+    summary: PropTypes.string,
+    description: PropTypes.string,
+    status: PropTypes.string,
+    priority: PropTypes.string,
+    workType: PropTypes.string,
+    attachments: PropTypes.array,
+    project: PropTypes.shape({
+      key: PropTypes.string,
+    }),
+  }).isRequired,
+  isMaximized: PropTypes.bool.isRequired,
+  onToggleMaximize: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onStatusChange: PropTypes.func,
+  onAssigneeChange: PropTypes.func,
+  onSummaryChange: PropTypes.func,
+  onDescriptionChange: PropTypes.func,
+  onDueDateChange: PropTypes.func,
+  onPriorityChange: PropTypes.func,
+  projectStatuses: PropTypes.array,
+};
+
+const TaskDetailPanel = ({
+  task,
+  isOpen,
+  onClose,
+  customSections,
+  className,
+  onStatusChange,
+  onAssigneeChange,
+  onSummaryChange,
+  onDescriptionChange,
+  onDueDateChange,
+  onPriorityChange,
+  projectStatuses = [],
+}) => {
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  // Reset maximized state when panel closes
+  // Use a ref to track previous isOpen state to avoid useEffect issues
+  const handleClose = () => {
+    setIsMaximized(false);
+    onClose();
+  };
+
+  const toggleMaximize = () => {
+    setIsMaximized(!isMaximized);
+  };
+
+  if (!task) return null;
+
+  // Sidebar Mode (Default)
+  if (!isMaximized) {
+    return (
+      <Sheet open={isOpen} onOpenChange={handleClose}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-lg overflow-y-auto p-0"
+        >
+          <SheetTitle className="sr-only">Task Details</SheetTitle>
+          <SheetDescription className="sr-only">
+            View and edit task information
+          </SheetDescription>
+          <TaskContent
+            task={task}
+            isMaximized={isMaximized}
+            onToggleMaximize={toggleMaximize}
+            onClose={handleClose}
+            onStatusChange={onStatusChange}
+            onAssigneeChange={onAssigneeChange}
+            onSummaryChange={onSummaryChange}
+            onDescriptionChange={onDescriptionChange}
+            onDueDateChange={onDueDateChange}
+            onPriorityChange={onPriorityChange}
+            projectStatuses={projectStatuses}
+          />
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
+  // Fullscreen Modal Mode
+  return (
+    <Dialog
+      open={isOpen && isMaximized}
+      onOpenChange={(open) => {
+        if (!open) {
+          setIsMaximized(false);
+        }
+      }}
+    >
+      <DialogContent 
+        className={cn(
+          "max-w-4xl w-[90vw] h-[90vh] p-0 overflow-hidden",
+          "data-[state=open]:animate-in data-[state=closed]:animate-out",
+          "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+          "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+          "data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-top-[48%]"
+        )}
+      >
+        <DialogHeader className="sr-only">
+          <DialogTitle>Task Details</DialogTitle>
+          <DialogDescription>
+            View and edit task information
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col h-full">
+          <TaskContent
+            task={task}
+            isMaximized={isMaximized}
+            onToggleMaximize={toggleMaximize}
+            onClose={handleClose}
+            onStatusChange={onStatusChange}
+            onAssigneeChange={onAssigneeChange}
+            onSummaryChange={onSummaryChange}
+            onDescriptionChange={onDescriptionChange}
+            onDueDateChange={onDueDateChange}
+            onPriorityChange={onPriorityChange}
+            projectStatuses={projectStatuses}
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -402,6 +458,20 @@ TaskDetailPanel.propTypes = {
   customSections: PropTypes.node,
   className: PropTypes.string,
   onStatusChange: PropTypes.func,
+  onAssigneeChange: PropTypes.func,
+  onSummaryChange: PropTypes.func,
+  onDescriptionChange: PropTypes.func,
+  onDueDateChange: PropTypes.func,
+  onPriorityChange: PropTypes.func,
+  projectStatuses: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string,
+      title: PropTypes.string,
+      name: PropTypes.string,
+      color: PropTypes.string,
+      className: PropTypes.string,
+    })
+  ),
 };
 
 export default TaskDetailPanel;

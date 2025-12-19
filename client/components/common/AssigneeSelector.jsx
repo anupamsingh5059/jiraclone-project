@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 
+
 const AssigneeSelector = ({
   value,
   onChange, 
@@ -131,30 +132,40 @@ const AssigneeSelector = ({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        disabled={disabled || usersLoading}
-        className={cn("focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-full", triggerClassName)}
-      >
-        <Avatar className={cn("h-7 w-7", className)}>
-          {assigneeUser ? (
-            <>
-              <AvatarImage 
-                src={assigneeUser.avatar || assigneeUser.profilePicture} 
-                alt={assigneeUser.fullname || assigneeUser.email} 
-              />
-              <AvatarFallback className="text-xs">
-                {getInitials(assigneeUser.fullname || assigneeUser.email || "")}
-              </AvatarFallback>
-            </>
-          ) : (
-            <AvatarFallback className="text-xs bg-muted text-muted-foreground flex items-center justify-center">
-              <User className="h-4 w-4" />
-            </AvatarFallback>
-          )}
-        </Avatar>
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(true);
+            }}
+            disabled={disabled || usersLoading}
+            className={cn("focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-full", triggerClassName)}
+          >
+            <Avatar className={cn("h-7 w-7", className)}>
+              {assigneeUser ? (
+                <>
+                  <AvatarImage 
+                    src={assigneeUser.avatar || assigneeUser.profilePicture} 
+                    alt={assigneeUser.fullname || assigneeUser.email} 
+                  />
+                  <AvatarFallback className="text-xs">
+                    {getInitials(assigneeUser.fullname || assigneeUser.email || "")}
+                  </AvatarFallback>
+                </>
+              ) : (
+                <AvatarFallback className="text-xs bg-muted text-muted-foreground flex items-center justify-center">
+                  <User className="h-4 w-4" />
+                </AvatarFallback>
+              )}
+            </Avatar>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>{assigneeUser ? (assigneeUser.fullname || assigneeUser.email) : "Unassigned"}</p>
+        </TooltipContent>
+      </Tooltip>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-[400px] max-h-[80vh] overflow-hidden flex flex-col">

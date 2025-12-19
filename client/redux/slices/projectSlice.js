@@ -72,12 +72,24 @@ export const fetchProjectStatuses = createAsyncThunk(
   }
 );
 
+export const updateCustomStatus = createAsyncThunk(
+  "projects/updateCustomStatus",
+  async ({ projectId, statusId, statusData }, { rejectWithValue }) => {
+    try {
+      const response = await projectApi.updateCustomStatus(projectId, statusId, statusData);
+      return { status: response.data, projectId };
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to update custom status");
+    }
+  }
+);
+
 export const deleteCustomStatus = createAsyncThunk(
   "projects/deleteCustomStatus",
   async ({ projectId, statusId }, { rejectWithValue }) => {
     try {
-      const response = await projectApi.deleteCustomStatus(projectId, statusId);
-      return { project: response.data, statusId };
+      await projectApi.deleteCustomStatus(projectId, statusId);
+      return { projectId, statusId };
     } catch (error) {
       return rejectWithValue(error.message || "Failed to delete custom status");
     }
@@ -196,6 +208,27 @@ const projectSlice = createSlice({
         state.error = action.payload;
       });
 
+    // Update custom status
+    builder
+      .addCase(updateCustomStatus.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateCustomStatus.fulfilled, (state, action) => {
+        state.loading = false;
+        // Update the status in projectStatuses array
+        const statusIndex = state.projectStatuses.findIndex(
+          s => s.id === action.payload.status.id
+        );
+        if (statusIndex !== -1) {
+          state.projectStatuses[statusIndex] = action.payload.status;
+        }
+      })
+      .addCase(updateCustomStatus.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+
     // Delete custom status
     builder
       .addCase(deleteCustomStatus.pending, (state) => {
@@ -204,14 +237,10 @@ const projectSlice = createSlice({
       })
       .addCase(deleteCustomStatus.fulfilled, (state, action) => {
         state.loading = false;
-        if (state.currentProject?.id === action.payload.project.id) {
-          state.currentProject = action.payload.project;
-        }
-        // Update project in list if it exists
-        const projectIndex = state.projects.findIndex(p => p.id === action.payload.project.id);
-        if (projectIndex !== -1) {
-          state.projects[projectIndex] = action.payload.project;
-        }
+        // Remove the deleted status from projectStatuses array
+        state.projectStatuses = state.projectStatuses.filter(
+          status => status.id !== action.payload.statusId
+        );
       })
       .addCase(deleteCustomStatus.rejected, (state, action) => {
         state.loading = false;
