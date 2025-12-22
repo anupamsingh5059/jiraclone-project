@@ -9,6 +9,7 @@ const {
   addCustomStatus,
   updateCustomStatus,
   deleteCustomStatus,
+  moveStatus,
 } = require("../controllers/projectController");
 
 // All routes require authentication
@@ -29,6 +30,9 @@ router.put("/projects/:id/statuses/:statusId", updateCustomStatus);
 
 // Delete custom status from project (must come before /projects/:id)
 router.delete("/projects/:id/statuses/:statusId", deleteCustomStatus);
+
+// Move status left or right (must come before /projects/:id)
+router.post("/projects/:id/statuses/:statusId/move", moveStatus);
 
 // Get project by ID (authenticated users can view) - must be last
 router.get("/projects/:id", getProjectById);

@@ -15,6 +15,22 @@ export const fetchTasksByProject = createAsyncThunk(
   }
 );
 
+export const fetchTaskById = createAsyncThunk(
+  "tasks/getTaskById",
+  async (taskId, { rejectWithValue }) => {
+    try {
+      const response = await api.getTaskById(taskId);
+      // API returns { success: true, data: task }
+      // axios interceptor already extracts response.data, so response is { success: true, data: task }
+      // Extract the actual task data
+      return response.data || response;
+    } catch (error) {
+      console.error("fetchTaskById error:", error);
+      return rejectWithValue(error.message || "Failed to fetch task");
+    }
+  }
+);
+
 export const createTask = createAsyncThunk(
   "tasks/createTask",
   async (taskData, { rejectWithValue }) => {
@@ -54,6 +70,7 @@ export const deleteTask = createAsyncThunk(
 // Initial state
 const initialState = {
   tasks: [],
+  currentTask: null,
   loading: false,
   error: null,
 };
@@ -84,6 +101,22 @@ const taskSlice = createSlice({
       .addCase(fetchTasksByProject.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
+      });
+
+    // Fetch task by ID
+    builder
+      .addCase(fetchTaskById.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchTaskById.fulfilled, (state, action) => {
+        state.loading = false;
+        state.currentTask = action.payload;
+      })
+      .addCase(fetchTaskById.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+        state.currentTask = null;
       });
 
     // Create task

@@ -96,6 +96,18 @@ export const deleteCustomStatus = createAsyncThunk(
   }
 );
 
+export const moveStatus = createAsyncThunk(
+  "projects/moveStatus",
+  async ({ projectId, statusId, direction }, { rejectWithValue }) => {
+    try {
+      const response = await projectApi.moveStatus(projectId, statusId, direction);
+      return { projectId, statuses: response.data };
+    } catch (error) {
+      return rejectWithValue(error.message || "Failed to move status");
+    }
+  }
+);
+
 // Initial state
 const initialState = {
   projects: [],
@@ -261,6 +273,22 @@ const projectSlice = createSlice({
         state.projectStatuses = action.payload;
       })
       .addCase(fetchProjectStatuses.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+
+    // Move status
+    builder
+      .addCase(moveStatus.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(moveStatus.fulfilled, (state, action) => {
+        state.loading = false;
+        // Update projectStatuses with the sorted list from backend
+        state.projectStatuses = action.payload.statuses;
+      })
+      .addCase(moveStatus.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
       });

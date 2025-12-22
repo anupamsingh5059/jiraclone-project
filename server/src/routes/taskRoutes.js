@@ -10,6 +10,7 @@ const {
   updateTask,
   deleteTask
 } = require("../controllers/taskController");
+const { getCommentsByTask } = require("../controllers/commentController");
 
 // All routes require authentication
 router.use(authenticateJWT);
@@ -53,7 +54,10 @@ router.post("/tasks/createTask", (req, res, next) => {
 // Get tasks by project
 router.get("/tasks/project/:projectId", getTasksByProject);
 
-// Get task by ID
+// Get all comments for a task (must come before /tasks/:id to avoid route conflict)
+router.get("/tasks/:taskId/comments", getCommentsByTask);
+
+// Get task by ID (must be last)
 router.get("/tasks/:id", getTaskById);
 
 // Update task (handles both full and partial updates)

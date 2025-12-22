@@ -19,10 +19,6 @@ module.exports = function projectStatus(sequelize) {
       type: DataTypes.STRING,
       allowNull: false
     },
-    key: {
-      type: DataTypes.STRING,
-      allowNull: false
-    },
     order: {
       type: DataTypes.INTEGER,
       allowNull: false

@@ -262,49 +262,44 @@ exports.getProjectById = async (req, res) => {
   }
 };
 
-// Generate a unique key from status name
-const generateUniqueStatusKey = async (name, projectId) => {
-  // Generate base key from name (lowercase, replace spaces with hyphens, remove special chars)
-  let baseKey = name.toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+// // Generate a unique key from status name
+// const generateUniqueStatusKey = async (name, projectId) => {
+//   // Generate base key from name (lowercase, replace spaces with hyphens, remove special chars)
+//   let baseKey = name.toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
   
-  // If base key is empty, use a default
-  if (!baseKey) {
-    baseKey = "status";
-  }
+//   // If base key is empty, use a default
+//   if (!baseKey) {
+//     baseKey = "status";
+//   }
 
-  // Check if key exists and generate unique variant if needed
-  let key = baseKey;
-  let counter = 1;
+//   // Check if key exists and generate unique variant if needed
+//   let key = baseKey;
+//   let counter = 1;
+//   const maxAttempts = 1000;
   
-  while (true) {
-    const existingStatus = await ProjectStatus.findOne({
-      where: { projectId, key }
-    });
+//   while (counter <= maxAttempts) {
+//     const existingStatus = await ProjectStatus.findOne({
+//       where: { projectId, key }
+//     });
     
-    if (!existingStatus) {
-      return key;
-    }
+//     if (!existingStatus) {
+//       return key;
+//     }
     
-    // Key exists, try with counter suffix
-    key = `${baseKey}-${counter}`;
-    counter++;
-    
-    // Safety check to prevent infinite loop
-    if (counter > 1000) {
-      // Fallback to timestamp-based key
-      key = `${baseKey}-${Date.now()}`;
-      break;
-    }
-  }
+//     // Key exists, try with counter suffix
+//     key = `${baseKey}-${counter}`;
+//     counter++;
+//   }
   
-  return key;
-};
+//   // Fallback to timestamp-based key if max attempts reached
+//   return `${baseKey}-${Date.now()}`;
+// };
 
 // Add custom status to project
 exports.addCustomStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, key: providedKey } = req.body;
+    const { name } = req.body;
 
     if (!id || !name || !name.trim()) {
       return res.status(400).json({
@@ -321,21 +316,6 @@ exports.addCustomStatus = async (req, res) => {
       });
     }
 
-    // Generate key from name if not provided, or use provided key
-    let key = providedKey && providedKey.trim() 
-      ? providedKey.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "")
-      : await generateUniqueStatusKey(name.trim(), id);
-
-    // Final check if the generated/provided key already exists
-    const existingStatus = await ProjectStatus.findOne({
-      where: { projectId: id, key }
-    });
-    
-    if (existingStatus) {
-      // If provided key exists, generate a unique one
-      key = await generateUniqueStatusKey(name.trim(), id);
-    }
-
     // Get the highest order value and add 1
     const maxOrderStatus = await ProjectStatus.findOne({
       where: { projectId: id },
@@ -346,7 +326,6 @@ exports.addCustomStatus = async (req, res) => {
     const newStatus = await ProjectStatus.create({
       projectId: id,
       name,
-      key,
       order,
       isDefault: false,
       isDeletable: true
@@ -539,6 +518,89 @@ exports.deleteCustomStatus = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Failed to delete custom status",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined
+    });
+  }
+};
+
+// Move status left or right (update order)
+exports.moveStatus = async (req, res) => {
+  try {
+    console.log("Move status endpoint hit", req.params, req.body);
+    const { id, statusId } = req.params;
+    const { direction } = req.body; // 'left' or 'right'
+
+    if (!id || !statusId) {
+      return res.status(400).json({
+        success: false,
+        message: "Project ID and status ID are required"
+      });
+    }
+
+    if (!direction || !['left', 'right'].includes(direction)) {
+      return res.status(400).json({
+        success: false,
+        message: "Direction must be 'left' or 'right'"
+      });
+    }
+
+    const project = await Project.findByPk(id);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found"
+      });
+    }
+
+    const currentStatus = await ProjectStatus.findOne({
+      where: { id: statusId, projectId: id }
+    });
+
+    if (!currentStatus) {
+      return res.status(404).json({
+        success: false,
+        message: "Status not found"
+      });
+    }
+
+    const currentOrder = currentStatus.order;
+    const targetOrder = direction === 'right' ? currentOrder + 1 : currentOrder - 1;
+
+    // Find the status at the target position
+    const targetStatus = await ProjectStatus.findOne({
+      where: { 
+        projectId: id,
+        order: targetOrder
+      }
+    });
+
+    if (!targetStatus) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot move status ${direction}. No status found at target position.`
+      });
+    }
+
+    // Swap the orders
+    await currentStatus.update({ order: targetOrder });
+    await targetStatus.update({ order: currentOrder });
+
+    // Get all statuses sorted by order
+    const allStatuses = await ProjectStatus.findAll({
+      where: { projectId: id },
+      order: [['order', 'ASC']]
+    });
+
+    res.json({
+      success: true,
+      message: `Status moved ${direction} successfully`,
+      data: allStatuses
+    });
+  } catch (error) {
+    console.error("Move status error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to move status",
       error: process.env.NODE_ENV === "development" ? error.message : undefined
     });
   }

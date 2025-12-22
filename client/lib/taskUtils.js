@@ -65,3 +65,16 @@ export const getWorkTypeConfig = (workType) => {
   return TASK_WORK_TYPES[workType] || TASK_WORK_TYPES.task;
 };
 
+export const stripHtml = (html) => {
+  if (!html) return "";
+  const tmp = document.createElement("DIV");
+  tmp.innerHTML = html;
+  return tmp.textContent || tmp.innerText || "";
+};
+
+export const getTextPreview = (html, maxLength = 100) => {
+  const text = stripHtml(html);
+  if (text.length <= maxLength) return text;
+  return text.substring(0, maxLength) + "...";
+};
+

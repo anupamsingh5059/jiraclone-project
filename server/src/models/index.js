@@ -3,8 +3,9 @@ const roleModel = require('./roleModel');
 const projectModel = require('./projectModel');
 const taskModel = require('./taskModel');
 const projectStatusModel = require('./projectStatusModel');
+const commentModel = require('./commentModel');
 
-let User, Role, Project, Task, ProjectStatus;
+let User, Role, Project, Task, ProjectStatus, Comments;
 
 function initModels(sequelize) {
   User = userModel(sequelize);
@@ -12,6 +13,7 @@ function initModels(sequelize) {
   Project = projectModel(sequelize);
   Task = taskModel(sequelize);
   ProjectStatus = projectStatusModel(sequelize);
+  Comments = commentModel(sequelize);
   
   User.belongsTo(Role, { foreignKey: 'roleId' });
   Role.hasMany(User, { foreignKey: 'roleId' });
@@ -45,21 +47,36 @@ function initModels(sequelize) {
   Task.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
   User.hasMany(Task, { foreignKey: 'createdById', as: 'createdTasks' });
 
-  return { User, Role, Project, Task, ProjectStatus, sequelize };
+  // Comments relationships
+  Comments.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+  User.hasMany(Comments, { foreignKey: 'userId', as: 'comments' });
+
+  Comments.belongsTo(Task, { foreignKey: 'taskId', as: 'task' });
+  Task.hasMany(Comments, { foreignKey: 'taskId', as: 'comments' });
+
+  Comments.belongsTo(Project, { foreignKey: 'projectId', as: 'project' });
+  Project.hasMany(Comments, { foreignKey: 'projectId', as: 'comments' });
+
+  // Self-referential relationship for comment replies
+  Comments.belongsTo(Comments, { foreignKey: 'parentCommentId', as: 'parentComment' });
+  Comments.hasMany(Comments, { foreignKey: 'parentCommentId', as: 'replies' });
+
+  return { User, Role, Project, Task, ProjectStatus, Comments, sequelize };
 }
 
 async function syncDatabase(force = false) {
-  if (!User || !Role || !Project || !Task || !ProjectStatus) {
+  if (!User || !Role || !Project || !Task || !ProjectStatus || !Comments) {
     throw new Error('Models not initialized. Call initModels() first.');
   }
   
-  // Sync in order: Role first, then User, then Project, then ProjectStatus, then Task
+  // Sync in order: Role first, then User, then Project, then ProjectStatus, then Task, then Comments
   await Role.sync({ force });
   await User.sync({ force });
   await Project.sync({ force });
   // Force recreate ProjectStatus and Task to fix schema (drop and recreate)
   await ProjectStatus.sync({ force }); // Temporarily force to fix schema
   await Task.sync({ force }); // Temporarily force to fix schema
+  await Comments.sync({ force }); // Temporarily force to fix schema
   
 }
 
@@ -95,6 +112,12 @@ module.exports = {
       throw new Error('Models not initialized. Call initModels() first.');
     }
     return ProjectStatus;
+  },
+  get Comments() {
+    if (!Comments) {
+      throw new Error('Models not initialized. Call initModels() first.');
+    }
+    return Comments;
   }
 };
 

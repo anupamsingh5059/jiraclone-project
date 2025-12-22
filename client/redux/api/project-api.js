@@ -19,5 +19,7 @@ export const projectApi = {
 
   deleteCustomStatus: (projectId, statusId) => del(`/projects/${projectId}/statuses/${statusId}`),
 
+  moveStatus: (projectId, statusId, direction) => post(`/projects/${projectId}/statuses/${statusId}/move`, { direction }),
+
 };
 

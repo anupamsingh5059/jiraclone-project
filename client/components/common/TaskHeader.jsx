@@ -2,6 +2,7 @@
 
 import PropTypes from "prop-types";
 import { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   Lock,
   Eye,
@@ -12,6 +13,7 @@ import {
   X,
   Edit2,
   Check,
+  Link2,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -26,6 +28,7 @@ const TaskHeader = ({
   onSummaryChange,
   onPriorityChange,
 }) => {
+  const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
   const [summary, setSummary] = useState(() => task.summary || "");
   const inputRef = useRef(null);
@@ -57,7 +60,6 @@ const TaskHeader = ({
     setIsEditing(false);
   };
 
-  // Initialize from task when starting to edit
   const currentSummary = isEditing ? summary : (task.summary || "");
 
   const handleKeyDown = (e) => {
@@ -69,15 +71,12 @@ const TaskHeader = ({
     }
   };
 
-  console.log('task key here', task);
-  console.log('task id here', task.id);
   return (
     <div className="sticky top-0 z-20 bg-background border-b shadow-sm">
       <div className="px-5 py-4">
-        {/* Top bar with task key and actions */}
+     
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            {/* Editable Priority */}
             <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <PrioritySelector
                 currentPriority={task?.priority || "medium"}
@@ -193,6 +192,21 @@ const TaskHeader = ({
               <Edit2 className="h-4 w-4" />
             </Button>
           )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="h-8 w-8 hover:bg-muted"
+            onClick={(e) => {
+              console.log('task id here', task);
+              e.stopPropagation();
+              if (task?.id) {
+                router.push(`/browser/${task.id}`);
+              }
+            }}
+            title="Open in new page"
+          >
+            <Link2 className="h-4 w-4" />
+          </Button>
         </div>
       </div>
     </div>

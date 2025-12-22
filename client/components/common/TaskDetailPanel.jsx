@@ -72,7 +72,6 @@ const TaskContent = ({
 
   return (
     <>
-      {/* Header */}
       <TaskHeader
         task={task}
         isMaximized={isMaximized}
@@ -82,8 +81,7 @@ const TaskContent = ({
         onPriorityChange={onPriorityChange}
       />
 
-        <div className="px-5 py-4">
-        {/* Status Selector */}
+      <div className="px-5 py-4">
         <div className="mb-4">
           <TaskStatusSelector
             currentStatus={task.status}

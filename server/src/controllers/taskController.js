@@ -1,11 +1,10 @@
 const { Task, Project, User, ProjectStatus } = require("../models");
+const { formatFilesData } = require("../utils/uploadUtils");
 
 // Create a new task
 exports.createTask = async (req, res) => {
   try {
     const { projectId, workType, statusId, summary, description, dueDate, assigneeId, priority } = req.body;
-console.log("req.body", req.body);
-    // Validate required fields
     if (!projectId || !summary) {
       return res.status(400).json({
         success: false,
@@ -69,18 +68,8 @@ console.log("req.body", req.body);
       }
     }
 
-    // Process uploaded files
-    let attachments = [];
-    if (req.files && req.files.length > 0) {
-      attachments = req.files.map((file) => ({
-        filename: file.filename,
-        originalName: file.originalname,
-        path: `/uploads/${file.filename}`,
-        mimetype: file.mimetype,
-        size: file.size,
-        uploadedAt: new Date().toISOString(),
-      }));
-    }
+    // Process uploaded files using utility function
+    const attachments = formatFilesData(req.files);
 
     // Create task
     const task = await Task.create({

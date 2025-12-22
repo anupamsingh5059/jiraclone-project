@@ -3,6 +3,7 @@ import authReducer from "./slices/authSlice";
 import userReducer from "./slices/userSlice";
 import projectReducer from "./slices/projectSlice";
 import taskReducer from "./slices/taskSlice";
+import commentReducer from "./slices/commentSlice";
 
 export const store = configureStore({
   reducer: {
@@ -10,6 +11,7 @@ export const store = configureStore({
     users: userReducer,
     projects: projectReducer,
     tasks: taskReducer,
+    comments: commentReducer,
   },
   // Enable Redux DevTools in development
   devTools: process.env.NODE_ENV !== "production",

@@ -64,7 +64,9 @@ const TaskStatusSelector = ({
               );
             })
           ) : (
-            <SelectItem value="" disabled>No statuses available</SelectItem>
+            <div className="p-2 text-sm text-muted-foreground text-center">
+              No statuses available
+            </div>
           )}
         </SelectContent>
       </Select>

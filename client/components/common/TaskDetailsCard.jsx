@@ -31,8 +31,6 @@ const TaskDetailsCard = ({ task, defaultExpanded = true, onAssigneeChange, onDue
   
   const [dueDate, setDueDate] = useState(() => getDueDateValue());
   
-  // Reset dueDate when task changes and not editing - use key prop approach instead
-  // Initialize from task when starting to edit
   const handleStartEdit = () => {
     setDueDate(getDueDateValue());
     setIsEditingDueDate(true);
@@ -181,11 +179,6 @@ const TaskDetailsCard = ({ task, defaultExpanded = true, onAssigneeChange, onDue
             renderValue={() =>
               task.createdBy ? (
                 <div className="flex items-center gap-2">
-                  {/* <Avatar className="h-6 w-6">
-                    <Avatar.Fallback className="text-xs bg-blue-500">
-                      {getInitials(task.createdBy.fullname)}
-                    </Avatar.Fallback>
-                  </Avatar> */}
                   <span className="text-sm">{task.createdBy.fullname}</span>
                 </div>
               ) : (

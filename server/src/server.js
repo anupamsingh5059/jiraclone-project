@@ -99,11 +99,17 @@ try {
   const userRoutes = require("./routes/userRoutes.js");
   const projectRoutes = require("./routes/projectRoutes.js");
   const taskRoutes = require("./routes/taskRoutes.js");
+  const commentRoutes = require("./routes/commentRoutes.js");
+  const uploadRoutes = require("./routes/uploadRoutes.js");
+
+  // Editor upload routes (for CKEditor)
+  app.use("/uploads", uploadRoutes);
 
   app.use("/api", authRoutes);
   app.use("/api", userRoutes);
   app.use("/api", projectRoutes);
   app.use("/api", taskRoutes);
+  app.use("/api", commentRoutes);
 
   /* =======================
      ERROR HANDLER (LAST)

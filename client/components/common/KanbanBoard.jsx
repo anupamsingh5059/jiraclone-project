@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 import { fetchTasksByProject, updateTask } from "@/redux/slices/taskSlice";
-import { fetchProjectStatuses, addCustomStatus, updateCustomStatus, deleteCustomStatus } from "@/redux/slices/projectSlice";
+import { fetchProjectStatuses, addCustomStatus, updateCustomStatus, deleteCustomStatus, moveStatus } from "@/redux/slices/projectSlice";
 import TaskDetailPanel from "./TaskDetailPanel";
 import TaskCard from "./TaskCard";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/DropdownMenu";
@@ -129,7 +129,6 @@ const KanbanBoard = ({
       projectId,
       statusData: {
         name: title,
-        // Key will be generated automatically by the backend
       }
     }));
     
@@ -161,7 +160,6 @@ const KanbanBoard = ({
 
   const handleNewColumnBlur = (e) => {
     // Only save if clicking outside and there's content
-    // Use setTimeout to allow cancel button click to fire first
     setTimeout(() => {
       if (newColumnTitle.trim() && document.activeElement !== e.target) {
         handleSaveNewColumn();
@@ -173,7 +171,7 @@ const KanbanBoard = ({
 
   const handleStartEditingColumn = (column) => {
     setEditingColumnId(column.id);
-    setEditingColumnTitle(column.title);
+    setEditingColumnTitle(column.name || "");
   };
 
   const handleSaveColumnEdit = async () => {
@@ -184,7 +182,7 @@ const KanbanBoard = ({
     }
 
     const column = projectStatuses.find(c => c.id === editingColumnId);
-    if (!column || column.title === editingColumnTitle.trim()) {
+    if (!column || column.name === editingColumnTitle.trim()) {
       setEditingColumnId(null);
       setEditingColumnTitle("");
       return;
@@ -262,11 +260,38 @@ const KanbanBoard = ({
   };
 
   const handleMoveColumnLeft = async (column) => {
+    if (!column?.id) return;
+
+    const result = await dispatch(moveStatus({
+      projectId,
+      statusId: column.id,
+      direction: 'left'
+    }));
+
+    if (result.type === "projects/moveStatus/fulfilled") {
+      // Statuses are already updated in Redux state from the backend response
+      // The backend returns sorted statuses, so no need to manually refresh
+    } else {
+      console.error("Failed to move column left:", result.error);
+    }
   };
 
   const handleMoveColumnRight = async (column) => {
-    console.log("Move column right", column, column++);
+    console.log("handleMoveColumnRight", column);
+    if (!column?.id) return;
 
+    const result = await dispatch(moveStatus({
+      projectId,
+      statusId: column.id,
+      direction: 'right'
+    }));
+
+    if (result.type === "projects/moveStatus/fulfilled") {
+      // Statuses are already updated in Redux state from the backend response
+      // The backend returns sorted statuses, so no need to manually refresh
+    } else {
+      console.error("Failed to move column right:", result.error);
+    }
   };
 
   const getTasksByStatus = (statusId) => {
@@ -316,7 +341,7 @@ const KanbanBoard = ({
         return (
           <section
             key={column.id}
-            aria-label={`${column.title} column drop zone`}
+            aria-label={`${column.name} column drop zone`}
             className={cn(
               "shrink-0 w-80 h-full flex flex-col rounded-lg bg-accent/50 transition-all duration-200"
             )}
@@ -348,7 +373,7 @@ const KanbanBoard = ({
                       }}
                       title="Click to edit"
                     >
-                      {column.title}
+                      {column.name}
                     </button>
                   )}
                   <Badge variant="secondary" className="text-xs">
@@ -375,7 +400,7 @@ const KanbanBoard = ({
                         Move Column Left
                       </DropdownMenuItem>
                       <DropdownMenuItem 
-                        onClick={() => handleMoveColumnRight(column.order)}
+                        onClick={() => handleMoveColumnRight(column)}
                         disabled={projectStatuses.findIndex(s => s.id === column.id) >= projectStatuses.length - 1}
                       >
                         Move Column Right
@@ -505,7 +530,6 @@ const KanbanBoard = ({
         onOpenChange={(open) => {
           setDeleteDialogOpen(open);
           if (!open) {
-            // Reset state when dialog is closed without confirming
             setColumnToDelete(null);
             setIsDeleting(false);
           }
