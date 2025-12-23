@@ -3,8 +3,7 @@
 import { useState, useEffect } from "react";
 import { Send, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import TextEditor from "@/components/common/TextEditor";
-
+import CKEditorComponent from "@/components/common/CkEditor";
 /**
  * Reusable comment editor component for both create and edit modes
  */
@@ -41,13 +40,9 @@ const CommentEditor = ({
 
   return (
     <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
-      <TextEditor
-        value={content}
-        onChange={setContent}
-        users={users}
-        placeholder={placeholder}
-        minHeight={minHeight}
-      />
+
+      <CKEditorComponent value={content} onChange={setContent} />
+
       <div className="flex justify-end gap-2">
         {onCancel && (
           <Button variant="ghost" onClick={handleCancel} disabled={isLoading}>

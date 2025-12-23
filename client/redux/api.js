@@ -3,6 +3,7 @@ export { userApi } from "./api/user-api";
 export { projectApi } from "./api/project-api";
 export { taskApi } from "./api/task-api";
 export { commentApi } from "./api/comment-api";
+export { uploadApi } from "./api/upload-api";
 
 // Import for unified API object
 import { authApi } from "./api/auth-api";

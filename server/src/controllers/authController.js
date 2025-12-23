@@ -13,7 +13,10 @@ exports.register = async (req, res) => {
 
     const userExists = await User.findOne({ where: { email } });
     if (userExists) {
-      return res.status(400).json({ message: "User already exists" });
+      return res.status(400).json({ 
+        success: false,
+        message: "User already exists" 
+      });
     }
     
     const role = await Role.create({ name: roleName || 'user' });
@@ -25,12 +28,22 @@ exports.register = async (req, res) => {
       roleId: role.id,
     });
 
-    res.json({
-      message: "User registered succesfully",
-      user: user
+    res.status(201).json({
+      success: true,
+      message: "User registered successfully",
+      data: {
+        id: user.id,
+        email: user.email,
+        fullname: user.fullname
+      }
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Register error:", err);
+    res.status(500).json({ 
+      success: false,
+      message: "Failed to register user",
+      error: process.env.NODE_ENV === "development" ? err.message : undefined
+    });
   }
 };
 
@@ -40,10 +53,20 @@ exports.login = async (req, res) => {
     const { email, password } = req.body;
 
     const user = await User.scope('withPassword').findOne({ where: { email } });
-    if (!user) return res.status(400).json({ message: "Invalid credentials" });
+    if (!user) {
+      return res.status(401).json({ 
+        success: false,
+        message: "Invalid credentials" 
+      });
+    }
 
     const match = await bcrypt.compare(password, user.password);
-    if (!match) return res.status(400).json({ message: "Invalid credentials" });
+    if (!match) {
+      return res.status(401).json({ 
+        success: false,
+        message: "Invalid credentials" 
+      });
+    }
     
     const userRole = await Role.findByPk(user.roleId);
     const token = generateToken({ id: user.id, email: user.email });
@@ -60,18 +83,26 @@ exports.login = async (req, res) => {
     });
 
     res.json({
+      success: true,
       message: "Login successful",
-      token,
-      sessionId: session.sessionId,
-      user: {
-        id: user.id,
-        email: user.email,
-        fullname: user.fullname,
-        role: userRole ? userRole.name : null,
+      data: {
+        token,
+        sessionId: session.sessionId,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullname: user.fullname,
+          role: userRole ? userRole.name : null,
+        },
       },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Login error:", err);
+    res.status(500).json({ 
+      success: false,
+      message: "Failed to login",
+      error: process.env.NODE_ENV === "development" ? err.message : undefined
+    });
   }
 };
 
@@ -128,9 +159,15 @@ exports.logout = async (req, res) => {
     res.clearCookie(SESSION_COOKIE_NAME);
 
     res.json({
+      success: true,
       message: "Logout successful"
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Logout error:", err);
+    res.status(500).json({ 
+      success: false,
+      message: "Failed to logout",
+      error: process.env.NODE_ENV === "development" ? err.message : undefined
+    });
   }
 };

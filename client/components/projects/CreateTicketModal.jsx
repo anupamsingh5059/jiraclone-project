@@ -36,7 +36,7 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const [formData, setFormData] = useState({
     project: "",
     workType: "task",
-    status: "todo",
+    status: "", // Will be set to statusId, empty means use default
     summary: "",
     description: "",
     dueDate: "",
@@ -119,7 +119,9 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
       // Add all form fields to FormData
       formDataToSend.append("projectId", selectedProjectId);
       formDataToSend.append("workType", formData.workType);
-      formDataToSend.append("status", formData.status);
+      if (formData.status) {
+        formDataToSend.append("statusId", formData.status);
+      }
       formDataToSend.append("summary", formData.summary);
       
       if (formData.description) {
@@ -150,7 +152,7 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
       setFormData({
         project: "",
         workType: "task",
-        status: "todo",
+        status: "", // Will be set to statusId, empty means use default
         summary: "",
         description: "",
         dueDate: "",
@@ -288,7 +290,7 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
               </SelectTrigger>
               <SelectContent>
                 {projectStatuses.map((status) => (
-                  <SelectItem key={status.id} value={status.key}>
+                  <SelectItem key={status.id} value={status.id}>
                     {status.name}
                   </SelectItem>
                 ))}

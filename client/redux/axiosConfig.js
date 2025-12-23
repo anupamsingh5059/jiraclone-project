@@ -59,9 +59,13 @@ axiosInstance.interceptors.response.use(
         method: error.config?.method?.toUpperCase(),
       };
       
-      // Only add data if it exists and is not empty
-      if (error.response?.data && Object.keys(error.response.data).length > 0) {
+      // Always include response data for better debugging
+      if (error.response?.data) {
         errorInfo.data = error.response.data;
+        // Log validation errors more prominently
+        if (error.response.data.errors && Array.isArray(error.response.data.errors)) {
+          console.error(`[API Error] ${errorInfo.method} ${errorInfo.url} - Validation Errors:`, error.response.data.errors);
+        }
       }
       
       console.error(`[API Error] ${errorInfo.method} ${errorInfo.url}`, errorInfo);

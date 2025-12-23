@@ -56,16 +56,23 @@ async function fetchGitHubEmails(accessToken) {
 // Helper function to handle OAuth user creation/retrieval
 async function handleOAuthUser(profile, provider, done, accessToken = null) {
   try {
-    console.log(`${provider} OAuth profile:`, JSON.stringify(profile, null, 2));
+    // Only log in development
+    if (process.env.NODE_ENV === "development") {
+      console.log(`${provider} OAuth profile:`, JSON.stringify(profile, null, 2));
+    }
     
     let email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
   
     // For GitHub, fetch email from API if not in profile
     if (!email && provider === "GitHub" && accessToken) {
-      console.log("Fetching email from GitHub API...");
+      if (process.env.NODE_ENV === "development") {
+        console.log("Fetching email from GitHub API...");
+      }
       try {
         email = await fetchGitHubEmails(accessToken);
-        console.log("GitHub email fetched:", email);
+        if (process.env.NODE_ENV === "development") {
+          console.log("GitHub email fetched:", email);
+        }
       } catch (error) {
         console.error("Error fetching GitHub email:", error);
       }
@@ -81,30 +88,35 @@ async function handleOAuthUser(profile, provider, done, accessToken = null) {
       include: [{ model: Role }]
     });
 
-    // If user exists and has a role, return existing user
+    // If user exists, return existing user
     if (existingUser) {
-      console.log(`Existing ${provider} user found:`, existingUser.email);
-      return done(null, existingUser);
-    }
-
-    // If user exists but has no role, update them
-    if (existingUser) {
-      existingUser.fullname = profile.displayName;
-      await existingUser.save();
-      console.log(`Updated ${provider} user:`, existingUser.email);
+      // Update fullname if it changed
+      if (existingUser.fullname !== profile.displayName) {
+        existingUser.fullname = profile.displayName || existingUser.fullname;
+        await existingUser.save();
+      }
+      if (process.env.NODE_ENV === "development") {
+        console.log(`Existing ${provider} user found:`, existingUser.email);
+      }
       return done(null, existingUser);
     }
 
     const role = await Role.create({name: 'user'});
     // Create new user if they don't exist
+    // Generate cryptographically secure random password for OAuth users
+    const crypto = require('crypto');
+    const securePassword = crypto.randomBytes(32).toString('hex');
+    
     const user = await User.create({
       fullname: profile.displayName || profile.username || email.split('@')[0],
       email: email,
-      password: Math.random().toString(36).slice(-12), // Generate random password for OAuth users
+      password: securePassword,
       roleId: role.id,
     });
 
-    console.log(`Created new ${provider} user:`, user.email);
+    if (process.env.NODE_ENV === "development") {
+      console.log(`Created new ${provider} user:`, user.email);
+    }
     done(null, user);
   } catch (error) {
     console.error(`Error in ${provider} OAuth handler:`, error);

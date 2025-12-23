@@ -42,7 +42,15 @@ export const fetchProjectById = createAsyncThunk(
       const response = await api.getProjectById(id);
       return response.data;
     } catch (error) {
-      return rejectWithValue(error.message || "Failed to fetch project");
+      // Extract error message from various possible locations
+      const errorMessage = 
+        error.data?.message || 
+        error.data?.errors?.[0]?.msg ||
+        error.message || 
+        error.response?.data?.message ||
+        "Failed to fetch project";
+      
+      return rejectWithValue(errorMessage);
     }
   }
 );

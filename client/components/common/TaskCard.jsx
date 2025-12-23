@@ -98,13 +98,6 @@ const TaskCard = ({
   // Check if task has attachments
   const hasAttachments = task?.attachments && task.attachments.length > 0;
   const attachmentCount = hasAttachments ? task.attachments.length : 0;
-  const firstAttachment = hasAttachments ? task.attachments[0] : null;
-  const attachmentUrl = firstAttachment 
-    ? `${process.env.NEXT_PUBLIC_API_URL}${firstAttachment.path}`
-    : null;
-  
-  // Check if attachment is an image
-  const isImage = firstAttachment?.mimetype?.startsWith('image/');
   
   // Calculate due date status
   const getDueDateStatus = () => {
@@ -155,26 +148,6 @@ const TaskCard = ({
           )}
         >
           <CardContent className="p-0">
-            {/* Attachment preview */}
-            {hasAttachments && isImage && attachmentUrl && (
-              <div className="relative h-40 overflow-hidden rounded-t-lg">
-                <img
-                  src={attachmentUrl}
-                  alt={firstAttachment?.originalName || "Task attachment"}
-                  className="w-full h-full object-cover transition-transform duration-300"
-                  loading="lazy"
-                />
-                <div className="absolute inset-0 bg-linear-to-t from-background/60 to-transparent" />
-                <Badge 
-                  variant="secondary" 
-                  className="absolute top-2 right-2 backdrop-blur-sm bg-white/10 dark:bg-black/10"
-                >
-                  <ImageIcon size={12} className="mr-1" />
-                  {attachmentCount}
-                </Badge>
-              </div>
-            )}
-
             <div className="p-4">
               {/* Header with drag handle and menu */}
               <div className="flex items-start justify-between gap-3 mb-3">
@@ -445,7 +418,7 @@ const TaskCard = ({
                   )}
 
                   {/* Attachments badge */}
-                  {hasAttachments && !isImage && (
+                  {hasAttachments && (
                     <Badge variant="outline" className="gap-1 px-2 py-1 text-xs">
                       <File size={12} />
                       {attachmentCount}

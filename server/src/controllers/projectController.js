@@ -1,4 +1,7 @@
-const { Project, User, Role, ProjectStatus, Task } = require("../models");
+const { Project, User, Role, ProjectStatus, Task, sequelize } = require("../models");
+const { parsePagination, sendPaginatedResponse } = require("../utils/pagination");
+const { sendError, sendNotFound, sendSuccess } = require("../utils/responseHelpers");
+const { asyncHandler } = require("../utils/resourceHelpers");
 
 // Default statuses that should be created for all projects
 const getDefaultStatuses = () => [
@@ -82,11 +85,14 @@ const generateUniqueProjectKey = async (name) => {
 
 // Create a new project
 exports.createProject = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  
   try {
     const { name, category, projectLeadId, status } = req.body;
 
     // Validate required fields
     if (!name || !projectLeadId) {
+      await transaction.rollback();
       return res.status(400).json({
         success: false,
         message: "Name and project lead are required"
@@ -96,6 +102,7 @@ exports.createProject = async (req, res) => {
     // Generate unique project key from name
     const key = await generateUniqueProjectKey(name);
     if (!key) {
+      await transaction.rollback();
       return res.status(400).json({
         success: false,
         message: "Unable to generate project key from name"
@@ -103,33 +110,37 @@ exports.createProject = async (req, res) => {
     }
 
     // Verify project lead exists
-    const projectLead = await User.findByPk(projectLeadId);
+    const projectLead = await User.findByPk(projectLeadId, { transaction });
     if (!projectLead) {
+      await transaction.rollback();
       return res.status(404).json({
         success: false,
         message: "Project lead not found"
       });
     }
 
-    // Create project
+    // Create project within transaction
     const project = await Project.create({
       key,
       name,
       category: category || null,
       projectLeadId,
       status: status || 'Active',
-    });
+    }, { transaction });
 
-    // Create default statuses for this project
+    // Create default statuses for this project within transaction
     const defaultStatuses = getDefaultStatuses();
     for (const statusData of defaultStatuses) {
       await ProjectStatus.create({
         ...statusData,
         projectId: project.id
-      });
+      }, { transaction });
     }
 
-    // Fetch project with project lead details
+    // Commit transaction
+    await transaction.commit();
+
+    // Fetch project with project lead details (outside transaction)
     const projectWithLead = await Project.findByPk(project.id, {
       include: [{
         model: User,
@@ -142,158 +153,76 @@ exports.createProject = async (req, res) => {
       }]
     });
 
-    res.status(201).json({
-      success: true,
-      message: "Project created successfully",
-      data: projectWithLead
-    });
+    sendSuccess(res, projectWithLead, "Project created successfully", 201);
   } catch (error) {
+    // Rollback transaction on error
+    await transaction.rollback();
     console.error("Create project error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Failed to create project",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
-    });
+    sendError(res, "Failed to create project", 500, error);
   }
 };
 
 // Get all projects
-exports.getAllProjects = async (req, res) => {
-  try {
-    const offset = Number.parseInt(req.query.offset) || 0;
-    const limit = Number.parseInt(req.query.limit) || 10;
-    const page = Math.floor(offset / limit) + 1;
+exports.getAllProjects = asyncHandler(async (req, res) => {
+  const pagination = parsePagination(req.query);
 
-    const { count, rows: projects } = await Project.findAndCountAll({
-      limit,
-      offset,
+  const { count, rows: projects } = await Project.findAndCountAll({
+    limit: pagination.limit,
+    offset: pagination.offset,
+    include: [{
+      model: User,
+      as: 'projectLead',
+      attributes: ['id', 'email', 'fullname'],
       include: [{
-        model: User,
-        as: 'projectLead',
-        attributes: ['id', 'email', 'fullname'],
-        include: [{
-          model: Role,
-          attributes: ['id', 'name']
-        }]
-      }],
-      order: [["createdAt", "DESC"]]
-    });
+        model: Role,
+        attributes: ['id', 'name']
+      }]
+    }],
+    order: [["createdAt", "DESC"]]
+  });
 
-    res.json({
-      success: true,
-      data: projects,
-      pagination: {
-        page,
-        limit,
-        offset,
-        total: count,
-        pages: Math.ceil(count / limit),
-      },
-    });
-  } catch (error) {
-    console.error("Get all projects error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to fetch projects",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
-    });
-  }
-};
+  sendPaginatedResponse(res, projects, count, pagination, "Projects fetched successfully");
+});
 
 // Get project by ID
-exports.getProjectById = async (req, res) => {
-  try {
-    const { id } = req.params;
+exports.getProjectById = asyncHandler(async (req, res) => {
+  const { id } = req.params;
 
-    if (!id) {
-      return res.status(400).json({
-        success: false,
-        message: "Project ID is required"
-      });
-    }
-
-    const project = await Project.findByPk(id, {
+  const project = await Project.findByPk(id, {
+    include: [{
+      model: User,
+      as: 'projectLead',
+      attributes: ['id', 'email', 'fullname'],
       include: [{
-        model: User,
-        as: 'projectLead',
-        attributes: ['id', 'email', 'fullname'],
-        include: [{
-          model: Role,
-          attributes: ['id', 'name']
-        }]
+        model: Role,
+        attributes: ['id', 'name']
       }]
-    });
+    }]
+  });
 
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: "Project not found"
+  if (!project) {
+    return sendNotFound(res, "Project");
+  }
+
+  // Ensure project has default statuses (for backward compatibility with existing projects)
+  const existingStatuses = await ProjectStatus.findAll({
+    where: { projectId: project.id }
+  });
+  
+  if (existingStatuses.length === 0) {
+    // Initialize with default statuses for existing projects without statuses
+    const defaultStatuses = getDefaultStatuses();
+    for (const statusData of defaultStatuses) {
+      await ProjectStatus.create({
+        ...statusData,
+        projectId: project.id
       });
     }
-
-    // Ensure project has default statuses (for backward compatibility with existing projects)
-    const existingStatuses = await ProjectStatus.findAll({
-      where: { projectId: project.id }
-    });
-    
-    if (existingStatuses.length === 0) {
-      // Initialize with default statuses for existing projects without statuses
-      const defaultStatuses = getDefaultStatuses();
-      for (const statusData of defaultStatuses) {
-        await ProjectStatus.create({
-          ...statusData,
-          projectId: project.id
-        });
-      }
-    }
-
-    res.json({
-      success: true,
-      data: project
-    });
-  } catch (error) {
-    console.error("Get project by ID error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to fetch project",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
-    });
   }
-};
 
-// // Generate a unique key from status name
-// const generateUniqueStatusKey = async (name, projectId) => {
-//   // Generate base key from name (lowercase, replace spaces with hyphens, remove special chars)
-//   let baseKey = name.toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
-  
-//   // If base key is empty, use a default
-//   if (!baseKey) {
-//     baseKey = "status";
-//   }
+  sendSuccess(res, project, "Project fetched successfully");
+});
 
-//   // Check if key exists and generate unique variant if needed
-//   let key = baseKey;
-//   let counter = 1;
-//   const maxAttempts = 1000;
-  
-//   while (counter <= maxAttempts) {
-//     const existingStatus = await ProjectStatus.findOne({
-//       where: { projectId, key }
-//     });
-    
-//     if (!existingStatus) {
-//       return key;
-//     }
-    
-//     // Key exists, try with counter suffix
-//     key = `${baseKey}-${counter}`;
-//     counter++;
-//   }
-  
-//   // Fallback to timestamp-based key if max attempts reached
-//   return `${baseKey}-${Date.now()}`;
-// };
 
 // Add custom status to project
 exports.addCustomStatus = async (req, res) => {
@@ -450,18 +379,22 @@ exports.updateCustomStatus = async (req, res) => {
 
 // Delete custom status from project
 exports.deleteCustomStatus = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  
   try {
     const { id, statusId } = req.params;
 
     if (!id || !statusId) {
+      await transaction.rollback();
       return res.status(400).json({
         success: false,
         message: "Project ID and status ID are required"
       });
     }
 
-    const project = await Project.findByPk(id);
+    const project = await Project.findByPk(id, { transaction });
     if (!project) {
+      await transaction.rollback();
       return res.status(404).json({
         success: false,
         message: "Project not found"
@@ -469,10 +402,12 @@ exports.deleteCustomStatus = async (req, res) => {
     }
 
     const statusToDelete = await ProjectStatus.findOne({
-      where: { id: statusId, projectId: id }
+      where: { id: statusId, projectId: id },
+      transaction
     });
 
     if (!statusToDelete) {
+      await transaction.rollback();
       return res.status(404).json({
         success: false,
         message: "Status not found"
@@ -481,6 +416,7 @@ exports.deleteCustomStatus = async (req, res) => {
 
     // Check if it's a default status or not deletable
     if (!statusToDelete.isDeletable || statusToDelete.isDefault) {
+      await transaction.rollback();
       return res.status(400).json({
         success: false,
         message: "Cannot delete default statuses"
@@ -490,30 +426,37 @@ exports.deleteCustomStatus = async (req, res) => {
     // Get the default status (first default status) to reassign tasks
     const defaultStatus = await ProjectStatus.findOne({
       where: { projectId: id, isDefault: true },
-      order: [['order', 'ASC']]
+      order: [['order', 'ASC']],
+      transaction
     });
 
     if (!defaultStatus) {
+      await transaction.rollback();
       return res.status(400).json({
         success: false,
         message: "No default status found. Cannot delete status."
       });
     }
 
-    // Update all tasks with this status to the default status
+    // Update all tasks with this status to the default status (within transaction)
     await Task.update(
       { statusId: defaultStatus.id },
-      { where: { projectId: id, statusId: statusId } }
+      { where: { projectId: id, statusId: statusId }, transaction }
     );
 
-    // Delete the status
-    await statusToDelete.destroy();
+    // Delete the status (within transaction)
+    await statusToDelete.destroy({ transaction });
+
+    // Commit transaction
+    await transaction.commit();
 
     res.json({
       success: true,
       message: "Custom status deleted successfully"
     });
   } catch (error) {
+    // Rollback transaction on error
+    await transaction.rollback();
     console.error("Delete custom status error:", error);
     res.status(500).json({
       success: false,

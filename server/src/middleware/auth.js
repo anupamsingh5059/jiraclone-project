@@ -78,7 +78,6 @@ async function authenticateJWT(req, res, next) {
       return next();
     }
 
-    // Check if JWT_SECRET is set
     if (!process.env.JWT_SECRET) {
       console.error('[Auth] JWT_SECRET is not set in environment variables');
       req.currentUser = null;

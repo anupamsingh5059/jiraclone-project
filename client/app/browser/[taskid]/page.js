@@ -127,10 +127,7 @@ export default function BrowserTaskPage() {
     setIsEditingDescription(false);
   };
 
-  const getAttachmentUrl = (attachment) => {
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "";
-    return `${baseUrl}${attachment.path}`;
-  };
+
 
   if (loading) {
     return (
@@ -276,10 +273,11 @@ export default function BrowserTaskPage() {
             >
               <div className="text-sm text-muted-foreground space-y-2">
                 {currentTask.attachments && currentTask.attachments.length > 0 ? (
-                  currentTask.attachments.map((attachment) => {
-                    const attachmentKey = attachment.filename || attachment.path || `${attachment.originalName}-${attachment.uploadedAt}`;
+                  currentTask.attachments.map((attachment, index) => {
+                    const attachmentKey = attachment.filename || attachment.path || attachment.url || `${attachment.originalName || 'attachment'}-${index}`;
                     const attachmentUrl = getAttachmentUrl(attachment);
-                    const isImage = attachment.mimetype?.startsWith("image/");
+                    const isImage = attachment.mimetype?.startsWith("image/") || 
+                                   (attachmentUrl && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(attachmentUrl));
 
                     return (
                       <div

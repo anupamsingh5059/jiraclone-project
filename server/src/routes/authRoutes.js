@@ -1,13 +1,15 @@
 const express = require("express");
 const router = express.Router();
 const passport = require("passport");
+const { authLimiter } = require("../middleware/rateLimiter");
+const { registerValidator, loginValidator, validate } = require("../middleware/validators");
 const { register, login, logout, oauthSuccess } = require("../controllers/authController");
 
-const failureRedirect = `${process.env.FRONTEND_URL}/login?error=oauth_failed`;
+const failureRedirect = `${process.env.FRONTEND_URL || "http://localhost:3001"}/login?error=oauth_failed`;
 
-// LOCAL
-router.post("/auth/register", register);
-router.post("/auth/login", login);
+// LOCAL - Apply rate limiting to auth endpoints
+router.post("/auth/register", authLimiter, registerValidator, validate, register);
+router.post("/auth/login", authLimiter, loginValidator, validate, login);
 router.post("/auth/logout", logout);
 
 // GOOGLE OAUTH

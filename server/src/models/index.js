@@ -6,8 +6,10 @@ const projectStatusModel = require('./projectStatusModel');
 const commentModel = require('./commentModel');
 
 let User, Role, Project, Task, ProjectStatus, Comments;
+let sequelizeInstance;
 
 function initModels(sequelize) {
+  sequelizeInstance = sequelize;
   User = userModel(sequelize);
   Role = roleModel(sequelize);
   Project = projectModel(sequelize);
@@ -64,20 +66,18 @@ function initModels(sequelize) {
   return { User, Role, Project, Task, ProjectStatus, Comments, sequelize };
 }
 
-async function syncDatabase(force = false) {
+async function syncDatabase(force = false, alter = false) {
   if (!User || !Role || !Project || !Task || !ProjectStatus || !Comments) {
     throw new Error('Models not initialized. Call initModels() first.');
   }
   
   // Sync in order: Role first, then User, then Project, then ProjectStatus, then Task, then Comments
-  await Role.sync({ force });
-  await User.sync({ force });
-  await Project.sync({ force });
-  // Force recreate ProjectStatus and Task to fix schema (drop and recreate)
-  await ProjectStatus.sync({ force }); // Temporarily force to fix schema
-  await Task.sync({ force }); // Temporarily force to fix schema
-  await Comments.sync({ force }); // Temporarily force to fix schema
-  
+  await Role.sync({ force, alter });
+  await User.sync({ force, alter });
+  await Project.sync({ force, alter });
+  await ProjectStatus.sync({ force, alter });
+  await Task.sync({ force, alter });
+  await Comments.sync({ force, alter });
 }
 
 module.exports = {
@@ -118,6 +118,12 @@ module.exports = {
       throw new Error('Models not initialized. Call initModels() first.');
     }
     return Comments;
+  },
+  get sequelize() {
+    if (!sequelizeInstance) {
+      throw new Error('Sequelize not initialized. Call initModels() first.');
+    }
+    return sequelizeInstance;
   }
 };
 

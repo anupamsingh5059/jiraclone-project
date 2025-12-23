@@ -1,10 +1,13 @@
 const { Task, Project, User, ProjectStatus } = require("../models");
-const { formatFilesData } = require("../utils/uploadUtils");
+const { sendError, sendNotFound, sendSuccess } = require("../utils/responseHelpers");
+const { asyncHandler, findResourceOr404 } = require("../utils/resourceHelpers");
+const fs = require("fs");
+const path = require("path");
 
 // Create a new task
 exports.createTask = async (req, res) => {
   try {
-    const { projectId, workType, statusId, summary, description, dueDate, assigneeId, priority } = req.body;
+    const { projectId, workType, statusId, status, summary, description, dueDate, assigneeId, priority } = req.body;
     if (!projectId || !summary) {
       return res.status(400).json({
         success: false,
@@ -30,8 +33,24 @@ exports.createTask = async (req, res) => {
       });
     }
 
-    // If statusId not provided, get the first default status for this project
+    // Handle status: accept either statusId or status name
     let finalStatusId = statusId;
+    if (!finalStatusId && status) {
+      // If status name is provided, find the statusId by name
+      const statusByName = await ProjectStatus.findOne({
+        where: { projectId, name: status }
+      });
+      if (statusByName) {
+        finalStatusId = statusByName.id;
+      } else {
+        return res.status(404).json({
+          success: false,
+          message: `Status "${status}" not found for this project`
+        });
+      }
+    }
+    
+    // If statusId still not provided, get the first default status for this project
     if (!finalStatusId) {
       const defaultStatus = await ProjectStatus.findOne({
         where: { projectId, isDefault: true },
@@ -40,16 +59,16 @@ exports.createTask = async (req, res) => {
       if (!defaultStatus) {
         return res.status(400).json({
           success: false,
-          message: "No default status found for this project. Please provide a statusId."
+          message: "No default status found for this project. Please provide a statusId or status name."
         });
       }
       finalStatusId = defaultStatus.id;
     } else {
       // Verify statusId exists and belongs to this project
-      const status = await ProjectStatus.findOne({
+      const statusRecord = await ProjectStatus.findOne({
         where: { id: finalStatusId, projectId }
       });
-      if (!status) {
+      if (!statusRecord) {
         return res.status(404).json({
           success: false,
           message: "Status not found or does not belong to this project"
@@ -68,8 +87,53 @@ exports.createTask = async (req, res) => {
       }
     }
 
-    // Process uploaded files using utility function
-    const attachments = formatFilesData(req.files);
+    // Process uploaded files
+    const attachments = [];
+
+    // Handle both array format (upload.array/upload.any) and object format (upload.fields)
+    let files = [];
+    if (req.files) {
+      if (Array.isArray(req.files)) {
+        files = req.files;
+      } else if (req.files.attachments) {
+        files = Array.isArray(req.files.attachments) ? req.files.attachments : [req.files.attachments];
+      }
+    }
+
+    console.log("Files received:", files.length);
+    console.log("Files details:", files.map(f => ({ name: f.originalname, size: f.size, mimetype: f.mimetype })));
+
+    if (files.length > 0) {
+      if (!fs.existsSync("uploads")) {
+        fs.mkdirSync("uploads");
+      }
+
+      for (const file of files) {
+        const ext = path.extname(file.originalname);
+        const fileName = `${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2)}${ext}`;
+
+        fs.writeFileSync(
+          path.join("uploads", fileName),
+          file.buffer
+        );
+
+        // Generate full URL using request protocol and host (same as upload endpoint)
+        const fileUrl = `${req.protocol}://${req.get("host")}/uploads/${fileName}`;
+
+        attachments.push({
+          url: fileUrl,
+          path: `/uploads/${fileName}`, // Relative path
+          originalName: file.originalname,
+          filename: fileName,
+          mimetype: file.mimetype,
+          size: file.size,
+          uploadedAt: new Date().toISOString()
+        });
+      }
+    }
+
 
     // Create task
     const task = await Task.create({
@@ -96,7 +160,7 @@ exports.createTask = async (req, res) => {
         {
           model: ProjectStatus,
           as: 'status',
-          attributes: ['id', 'name', 'key', 'order']
+          attributes: ['id', 'name', 'order']
         },
         {
           model: User,
@@ -112,136 +176,98 @@ exports.createTask = async (req, res) => {
       ]
     });
 
-    res.status(201).json({
-      success: true,
-      message: "Task created successfully",
-      data: taskWithRelations
-    });
+    sendSuccess(res, taskWithRelations, "Task created successfully", 201);
   } catch (error) {
     console.error("Create task error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to create task",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
-    });
+    sendError(res, "Failed to create task", 500, error);
   }
 };
 
 // Get all tasks for a project
-exports.getTasksByProject = async (req, res) => {
-  try {
-    const { projectId } = req.params;
+exports.getTasksByProject = asyncHandler(async (req, res) => {
+  const { projectId } = req.params;
 
-    if (!projectId) {
-      return res.status(400).json({
-        success: false,
-        message: "Project ID is required"
-      });
-    }
+  // Verify project exists
+  const project = await findResourceOr404(res, Project, projectId, {}, "Project");
+  if (!project) return; // Response already sent
 
-    // Verify project exists
-    const project = await Project.findByPk(projectId);
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: "Project not found"
-      });
-    }
+  const tasks = await Task.findAll({
+    where: { projectId },
+    include: [
+      {
+        model: ProjectStatus,
+        as: 'status',
+        attributes: ['id', 'name', 'order']
+      },
+      {
+        model: User,
+        as: 'assignee',
+        attributes: ['id', 'email', 'fullname'],
+        required: false
+      },
+      {
+        model: User,
+        as: 'createdBy',
+        attributes: ['id', 'email', 'fullname']
+      }
+    ],
+    order: [["createdAt", "DESC"]]
+  });
 
-    const tasks = await Task.findAll({ where: { projectId },
-      include: [
-        {
-          model: ProjectStatus,
-          as: 'status',
-          attributes: ['id', 'name', 'key', 'order']
-        },
-        {
-          model: User,
-          as: 'assignee',
-          attributes: ['id', 'email', 'fullname'],
-          required: false
-        },
-        {
-          model: User,
-          as: 'createdBy',
-          attributes: ['id', 'email', 'fullname']
-        }
-      ],
-      order: [["createdAt", "DESC"]]
-    });
-
-    res.json({
-      success: true,
-      data: tasks
-    });
-  } catch (error) {
-    console.error("Get tasks by project error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to fetch tasks",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
-    });
-  }
-};
+  sendSuccess(res, tasks, "Tasks fetched successfully");
+});
 
 // Get task by ID
-exports.getTaskById = async (req, res) => {
-  try {
-    const { id } = req.params;
+exports.getTaskById = asyncHandler(async (req, res) => {
+  const { id } = req.params;
 
-    if (!id) {
-      return res.status(400).json({
-        success: false,
-        message: "Task ID is required"
-      });
-    }
+  const task = await Task.findByPk(id, {
+    include: [
+      {
+        model: Project,
+        as: 'project',
+        attributes: ['id', 'name', 'key']
+      },
+      {
+        model: ProjectStatus,
+        as: 'status',
+        attributes: ['id', 'name', 'order']
+      },
+      {
+        model: User,
+        as: 'assignee',
+        attributes: ['id', 'email', 'fullname'],
+        required: false
+      },
+      {
+        model: User,
+        as: 'createdBy',
+        attributes: ['id', 'email', 'fullname']
+      }
+    ]
+  });
 
-    const task = await Task.findByPk(id, {
-      include: [
-        {
-          model: Project,
-          as: 'project',
-          attributes: ['id', 'name', 'key']
-        },
-        {
-          model: ProjectStatus,
-          as: 'status',
-          attributes: ['id', 'name', 'key', 'order']
-        },
-        {
-          model: User,
-          as: 'assignee',
-          attributes: ['id', 'email', 'fullname'],
-          required: false
-        },
-        {
-          model: User,
-          as: 'createdBy',
-          attributes: ['id', 'email', 'fullname']
-        }
-      ]
-    });
+  if (!task) {
+    return sendNotFound(res, "Task");
+  }
 
-    if (!task) {
-      return res.status(404).json({
-        success: false,
-        message: "Task not found"
-      });
-    }
-
-    res.json({
-      success: true,
-      data: task
-    });
-  } catch (error) {
-    console.error("Get task by ID error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to fetch task",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
+  // Ensure attachments have full URLs if they only have relative paths
+  if (task.attachments && Array.isArray(task.attachments)) {
+    task.attachments = task.attachments.map(attachment => {
+      // If URL is relative, convert to full URL
+      if (attachment.url && attachment.url.startsWith('/')) {
+        attachment.url = `${req.protocol}://${req.get("host")}${attachment.url}`;
+      }
+      // If only path exists, create full URL
+      if (!attachment.url && attachment.path) {
+        attachment.url = `${req.protocol}://${req.get("host")}${attachment.path}`;
+      }
+      return attachment;
     });
   }
-};
+
+  sendSuccess(res, task, "Task fetched successfully");
+});
 
 // Update task
 exports.updateTask = async (req, res) => {
@@ -291,7 +317,7 @@ exports.updateTask = async (req, res) => {
         {
           model: ProjectStatus,
           as: 'status',
-          attributes: ['id', 'name', 'key', 'order']
+          attributes: ['id', 'name', 'order']
         },
         {
           model: User,
@@ -307,54 +333,22 @@ exports.updateTask = async (req, res) => {
       ]
     });
 
-    res.json({
-      success: true,
-      message: "Task updated successfully",
-      data: updatedTask
-    });
+    sendSuccess(res, updatedTask, "Task updated successfully");
   } catch (error) {
     console.error("Update task error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to update task",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
-    });
+    sendError(res, "Failed to update task", 500, error);
   }
 };
 
 // Delete task
-exports.deleteTask = async (req, res) => {
-  try {
-    const { id } = req.params;
+exports.deleteTask = asyncHandler(async (req, res) => {
+  const { id } = req.params;
 
-    if (!id) {
-      return res.status(400).json({
-        success: false,
-        message: "Task ID is required"
-      });
-    }
+  const task = await findResourceOr404(res, Task, id, {}, "Task");
+  if (!task) return; // Response already sent
 
-    const task = await Task.findByPk(id);
-    if (!task) {
-      return res.status(404).json({
-        success: false,
-        message: "Task not found"
-      });
-    }
+  await task.destroy();
 
-    await task.destroy();
-
-    res.json({
-      success: true,
-      message: "Task deleted successfully"
-    });
-  } catch (error) {
-    console.error("Delete task error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to delete task",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined
-    });
-  }
-};
+  sendSuccess(res, null, "Task deleted successfully");
+});
 

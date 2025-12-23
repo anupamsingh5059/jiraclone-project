@@ -97,7 +97,6 @@ exports.createComment = async (req, res) => {
 // Get all comments for a task (with nested replies)
 exports.getCommentsByTask = async (req, res) => {
   try {
-    console.log("getCommentsByTask endpoint hit", req.params, req.path);
     const { taskId } = req.params;
 
     if (!taskId) {

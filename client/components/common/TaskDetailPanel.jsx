@@ -1,7 +1,7 @@
 "use client";
 
 import PropTypes from "prop-types";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { FileText, Paperclip, CheckSquare2, Link2, Plus, Edit2, Check, X, Download, Eye, File } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/Button";
@@ -63,11 +63,6 @@ const TaskContent = ({
   const handleStartEditDescription = () => {
     setDescription(task.description || "");
     setIsEditingDescription(true);
-  };
-
-  const getAttachmentUrl = (attachment) => {
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "";
-    return `${baseUrl}${attachment.path}`;
   };
 
   return (
@@ -172,11 +167,14 @@ const TaskContent = ({
             }
           >
             <div className="text-sm text-muted-foreground space-y-2">
+              {console.log("task hereeeee", task)}
               {task.attachments && task.attachments.length > 0 ? (
-                task.attachments.map((attachment) => {
-                  const attachmentKey = attachment.filename || attachment.path || `${attachment.originalName}-${attachment.uploadedAt}`;
-                  const attachmentUrl = getAttachmentUrl(attachment);
-                  const isImage = attachment.mimetype?.startsWith("image/");
+                task.attachments.map((attachment, index) => {
+                  console.log("attachment", attachment);
+                  const attachmentKey = attachment.filename || attachment.path || attachment.url || `${attachment.originalName || 'attachment'}-${index}`;
+                  const attachmentUrl = attachment.url || attachment.path;
+                  const isImage = attachment.mimetype?.startsWith("image/") || 
+                                 (attachmentUrl && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(attachmentUrl));
                   
                   return (
                     <div
@@ -335,6 +333,14 @@ const TaskDetailPanel = ({
   projectStatuses = [],
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
+
+  // Log current task details whenever task changes
+  useEffect(() => {
+    if (task) {
+      console.log("TaskDetailPanel - currentTask details:", task);
+      console.log("TaskDetailPanel - attachments:", task.attachments);
+    }
+  }, [task]);
 
   // Reset maximized state when panel closes
   // Use a ref to track previous isOpen state to avoid useEffect issues

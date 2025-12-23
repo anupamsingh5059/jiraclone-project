@@ -50,7 +50,7 @@ const TaskStatusSelector = ({
           {statuses.length > 0 ? (
             statuses.map((status) => {
               const statusId = status.id || status;
-              const statusTitle = status.name || status.title || status.key || "";
+              const statusTitle = status.name || status.title || "";
               return (
                 <SelectItem key={statusId} value={statusId} className="text-sm">
                   <div className="flex items-center gap-2">
