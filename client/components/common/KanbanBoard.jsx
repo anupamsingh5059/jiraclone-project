@@ -445,6 +445,7 @@ const KanbanBoard = ({
                     }}
                     isDragging={draggedTask?.id === task.id}
                     projectStatuses={projectStatuses}
+                    projectId={projectId}
                     onPriorityChange={async (taskId, newPriority) => {
                       const result = await dispatch(updateTask({ id: taskId, data: { priority: newPriority } }));
                       if (result.type === "tasks/updateTask/fulfilled") {
@@ -453,6 +454,15 @@ const KanbanBoard = ({
                           onTaskUpdate(result.payload);
                         }
                       }
+                    }}
+                    onTaskDelete={async (taskId) => {
+                      // Close detail panel if the deleted task is currently selected
+                      if (selectedTask && selectedTask.id === taskId) {
+                        setIsDetailPanelOpen(false);
+                        setSelectedTask(null);
+                      }
+                      // Refresh tasks after deletion
+                      dispatch(fetchTasksByProject(projectId));
                     }}
                     {...taskCardProps}
                   />

@@ -11,8 +11,7 @@ const { connectPostgres, connectMongoDB } = require("./config/database.js");
 const { initModels, syncDatabase } = require("./models/index.js");
 const { apiLimiter } = require("./middleware/rateLimiter.js");
 const multer = require("multer");
-const path = require("node:path");
-const fs = require("node:fs");
+const { processUploadedFiles, getProjectKey } = require("./utils/uploadUtils.js");
 
 // Validate environment variables before starting
 validateEnv();
@@ -141,6 +140,10 @@ try {
   require("./config/passport.js");
   await connectMongoDB();
 
+  // Initialize Redis and start email queue worker
+  const { startEmailWorker } = require("./services/email/emailQueue.js");
+  await startEmailWorker();
+
   const authRoutes = require("./routes/authRoutes.js");
   const userRoutes = require("./routes/userRoutes.js");
   const projectRoutes = require("./routes/projectRoutes.js");
@@ -152,67 +155,37 @@ try {
   app.use("/api", projectRoutes);
   app.use("/api", taskRoutes);
   app.use("/api", commentRoutes);
-  // Unified upload endpoint for both CKEditor images and task attachments
-  // Supports both single file (CKEditor) and multiple files (task attachments)
-  // Public route - no authentication required
-  app.post(
-    "/api/upload",
-    upload.array("upload", 10),
-    async (req, res) => {
-      try {
-        if (!req.files || req.files.length === 0) {
-          return res.status(400).json({ error: "No files uploaded" });
-        }
 
-        // If single file, validate it's an image (for CKEditor)
-        if (req.files.length === 1) {
-          const allowedMimeTypes = [
-            "image/jpeg",
-            "image/jpg",
-            "image/png",
-            "image/gif",
-            "image/webp",
-            "image/svg+xml"
-          ];
-
-          if (!allowedMimeTypes.includes(req.files[0].mimetype)) {
-            return res.status(400).json({ 
-              error: "Invalid file type. Only images are allowed." 
-            });
-          }
-        }
-
-        if (!fs.existsSync("uploads")) {
-          fs.mkdirSync("uploads");
-        }
-
-        const urls = req.files.map((file) => {
-          const ext = path.extname(file.originalname);
-          const fileName = `${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2)}${ext}`;
-
-          fs.writeFileSync(
-            path.join("uploads", fileName),
-            file.buffer
-          );
-
-          return `${req.protocol}://${req.get("host")}/uploads/${fileName}`;
-        });
-
-        if (urls.length === 1) {
-          return res.json({ url: urls[0] });
-        }
-
-        return res.json({ urls });
-      } catch (err) {
-        console.error("Upload error:", err);
-        return res.status(500).json({ error: "Upload failed" });
+  app.post("/api/upload", upload.array("upload", 10), async (req, res) => {
+    try {
+      if (!req.files || req.files.length === 0) {
+        return res.status(400).json({ error: "No files uploaded" });
       }
-    }
-  );
-  
+      
+      // Get projectId from form field
+      const projectId = req.body?.projectId;
+      const projectKey = await getProjectKey(projectId);
 
+      // Process files - validate images only for single file uploads (CKEditor)
+      // eslint-disable-next-line no-await-in-loop
+      const processedFiles = await processUploadedFiles(req.files, {
+        req,
+        projectKey,
+        validateImagesOnly: req.files.length === 1, // Only validate images for single file (CKEditor)
+      });
+
+      // Return format compatible with CKEditor (single file) and multiple files
+      if (processedFiles.length === 1) {
+        return res.json({ url: processedFiles[0].url });
+      }
+
+      return res.json({ urls: processedFiles.map((f) => f.url) });
+    } catch (err) {
+      console.error("Upload error:", err);
+      return res.status(500).json({ error: err.message || "Upload failed" });
+    }
+  });
+  
   app.use((err, req, res, _next) => {
     // Log error with request details
     console.error("Error:", {
@@ -243,6 +216,21 @@ try {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
+  });
+
+  // Graceful shutdown
+  process.on('SIGTERM', async () => {
+    console.log('SIGTERM signal received: closing HTTP server and Redis');
+    const { closeRedis } = require("./services/email/emailQueue.js");
+    await closeRedis();
+    process.exit(0);
+  });
+
+  process.on('SIGINT', async () => {
+    console.log('SIGINT signal received: closing HTTP server and Redis');
+    const { closeRedis } = require("./services/email/emailQueue.js");
+    await closeRedis();
+    process.exit(0);
   });
 } catch (error) {
   console.error("Failed to start server:", error);

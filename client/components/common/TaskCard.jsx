@@ -1,6 +1,7 @@
 "use client";
 
 import PropTypes from "prop-types";
+import { useState } from "react";
 import { 
   GripVertical, 
   Calendar, 
@@ -22,12 +23,13 @@ import { Progress } from "@/components/ui/Progress";
 import { cn } from "@/lib/utils";
 import AssigneeSelector from "./AssigneeSelector";
 import { useDispatch } from "react-redux";
-import { updateTask } from "@/redux/slices/taskSlice";
+import { updateTask, deleteTask } from "@/redux/slices/taskSlice";
 import { format } from "date-fns";
 import { useEditableText } from "@/hooks/useEditableText";
 import { useEditableDueDate } from "@/hooks/useEditableDueDate";
 import { Input } from "@/components/ui/Input";
 import { getPriorityConfig } from "@/lib/taskUtils";
+import DeleteDialog from "@/components/admin/DeleteDialog";
 
 const TaskCard = ({
   task,
@@ -44,9 +46,13 @@ const TaskCard = ({
   onSummaryChange,
   onDueDateChange,
   projectStatuses = [],
+  onTaskDelete,
+  projectId,
 }) => {
   const dispatch = useDispatch();
   const priorityConfig = getPriorityConfig(task?.priority);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Editable title/summary
   const titleEditHook = useEditableText(
@@ -114,7 +120,28 @@ const TaskCard = ({
 
   const dueDateStatus = getDueDateStatus();
 
+  const handleDeleteClick = (e) => {
+    e.stopPropagation();
+    setIsDeleteDialogOpen(true);
+  };
 
+  const handleConfirmDelete = async () => {
+    if (!task?.id) return;
+    
+    setIsDeleting(true);
+    const result = await dispatch(deleteTask(task.id));
+    
+    if (result.type === "tasks/deleteTask/fulfilled") {
+      setIsDeleteDialogOpen(false);
+      if (onTaskDelete) {
+        onTaskDelete(task.id);
+      }
+    } else {
+      console.error("Failed to delete task:", result.error);
+      alert(result.error || "Failed to delete task. Please try again.");
+    }
+    setIsDeleting(false);
+  };
 
   return (
     <TooltipProvider>
@@ -225,7 +252,12 @@ const TaskCard = ({
                         ))}
                       </DropdownMenuSubContent>
                     </DropdownMenuSub>
-                    <DropdownMenuItem className="text-red-600">Delete item</DropdownMenuItem>
+                    <DropdownMenuItem 
+                      className="text-red-600 focus:text-red-600"
+                      onClick={handleDeleteClick}
+                    >
+                      Delete item
+                    </DropdownMenuItem>
                     <DropdownMenuItem>Copy link</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -446,6 +478,22 @@ const TaskCard = ({
           </CardContent>
         </Card>
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      <DeleteDialog
+        open={isDeleteDialogOpen}
+        onOpenChange={(open) => {
+          setIsDeleteDialogOpen(open);
+          if (!open) {
+            setIsDeleting(false);
+          }
+        }}
+        title="Delete Task"
+        description={`Are you sure you want to delete "${task?.title || task?.summary || 'this task'}"? This action cannot be undone.`}
+        itemName={task?.title || task?.summary || "Task"}
+        loading={isDeleting}
+        onConfirm={handleConfirmDelete}
+      />
     </TooltipProvider>
   );
 };
@@ -493,6 +541,8 @@ TaskCard.propTypes = {
       name: PropTypes.string.isRequired,
     })
   ),
+  onTaskDelete: PropTypes.func,
+  projectId: PropTypes.string,
 };
 
 export default TaskCard;

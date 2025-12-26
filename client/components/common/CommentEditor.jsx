@@ -8,16 +8,15 @@ import CKEditorComponent from "@/components/common/CkEditor";
  * Reusable comment editor component for both create and edit modes
  */
 const CommentEditor = ({
+  projectId,  
   initialValue = "",
   onSubmit,
   onCancel,
-  users = [],
-  placeholder = "Write a comment…",
   submitLabel = "Comment",
   isLoading = false,
-  minHeight = 150,
 }) => {
   const [content, setContent] = useState(initialValue);
+  console.log("projectId", projectId, initialValue)
 
   // Sync content when initialValue changes (e.g., when editing different comments)
   useEffect(() => {
@@ -41,7 +40,7 @@ const CommentEditor = ({
   return (
     <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
 
-      <CKEditorComponent value={content} onChange={setContent} />
+      <CKEditorComponent value={content} onChange={setContent} projectId={projectId} />
 
       <div className="flex justify-end gap-2">
         {onCancel && (

@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const { User, Role } = require("../models");
 const generateToken = require("../utils/generateToken");
 const { createSession, deleteSession } = require("../services/session");
+const { queueEmail } = require("../services/email/emailService");
 
 const frontendUrl = process.env.FRONTEND_URL;
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'sessionId';
@@ -27,6 +28,20 @@ exports.register = async (req, res) => {
       password,
       roleId: role.id,
     });
+
+    // Queue welcome email (non-blocking)
+    try {
+      await queueEmail({
+        to: user.email,
+        type: "SIGNUP",
+        data: {
+          fullname: user.fullname,
+        },
+      });
+    } catch (emailError) {
+      console.error("Failed to queue signup email:", emailError);
+      // Don't fail registration if email queue fails
+    }
 
     res.status(201).json({
       success: true,

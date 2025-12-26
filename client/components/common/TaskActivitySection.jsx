@@ -10,7 +10,7 @@ import CommentSection from "./CommentSection";
 
 const TaskActivitySection = ({ task }) => {
   const [activeTab, setActiveTab] = useState("comments");
-
+console.log("taskcomment", task)
   return (
     <div className="space-y-4">
       <div className="text-xs text-muted-foreground space-y-1">
@@ -41,7 +41,10 @@ const TaskActivitySection = ({ task }) => {
         </div>
 
         <TabsContent value="comments" className="space-y-4 mt-4">
-          <CommentSection taskId={task.id} projectId={task.projectId} />
+          <CommentSection 
+            taskId={task.id} 
+            projectId={task.projectId}
+          />
         </TabsContent>
 
         <TabsContent value="history" className="space-y-4 mt-4">

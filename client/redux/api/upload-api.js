@@ -1,18 +1,14 @@
 import { post } from "../axiosConfig";
 
 export const uploadApi = {
-  uploadFile: (file) => {
+  uploadFile: (file, projectId) => {
     const formData = new FormData();
     formData.append("upload", file);
-    return post("/upload", formData);
-  },
-
-  uploadFiles: (files) => {
-    const formData = new FormData();
-    files.forEach((file) => {
-      formData.append("upload", file);
-    });
+    if (projectId) {
+      formData.append("projectId", projectId);
+    }
     return post("/upload", formData);
   },
 };
+
 

@@ -1,7 +1,8 @@
 "use client";
 
 import PropTypes from "prop-types";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import Image from "next/image";
 import { FileText, Paperclip, CheckSquare2, Link2, Plus, Edit2, Check, X, Download, Eye, File } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/Button";
@@ -167,14 +168,14 @@ const TaskContent = ({
             }
           >
             <div className="text-sm text-muted-foreground space-y-2">
-              {console.log("task hereeeee", task)}
               {task.attachments && task.attachments.length > 0 ? (
                 task.attachments.map((attachment, index) => {
-                  console.log("attachment", attachment);
                   const attachmentKey = attachment.filename || attachment.path || attachment.url || `${attachment.originalName || 'attachment'}-${index}`;
                   const attachmentUrl = attachment.url || attachment.path;
                   const isImage = attachment.mimetype?.startsWith("image/") || 
                                  (attachmentUrl && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(attachmentUrl));
+                  const isPDF = attachment.mimetype === "application/pdf" || 
+                                (attachmentUrl && /\.pdf$/i.test(attachmentUrl));
                   
                   return (
                     <div
@@ -183,10 +184,12 @@ const TaskContent = ({
                     >
                       {isImage ? (
                         <div className="relative w-16 h-16 rounded overflow-hidden shrink-0">
-                          <img
+                          <Image
                             src={attachmentUrl}
                             alt={attachment.originalName || "Attachment"}
-                            className="w-full h-full object-cover"
+                            fill
+                            className="object-cover"
+                            unoptimized
                           />
                         </div>
                       ) : (
@@ -204,7 +207,7 @@ const TaskContent = ({
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        {isImage && (
+                        {(isImage || isPDF) && (
                           <Button
                             variant="ghost"
                             size="icon-sm"
@@ -228,8 +231,8 @@ const TaskContent = ({
                           title="Download"
                         >
                           <Download className="h-4 w-4" />
-            </Button>
-          </div>
+                        </Button>
+                      </div>
                     </div>
                   );
                 })
@@ -333,14 +336,6 @@ const TaskDetailPanel = ({
   projectStatuses = [],
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
-
-  // Log current task details whenever task changes
-  useEffect(() => {
-    if (task) {
-      console.log("TaskDetailPanel - currentTask details:", task);
-      console.log("TaskDetailPanel - attachments:", task.attachments);
-    }
-  }, [task]);
 
   // Reset maximized state when panel closes
   // Use a ref to track previous isOpen state to avoid useEffect issues

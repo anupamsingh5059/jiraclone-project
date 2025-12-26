@@ -17,10 +17,13 @@ const CommentSection = ({ taskId, projectId }) => {
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
   const { commentsByTask, loading } = useSelector((state) => state.comments);
-  const { projectUsers } = useSelector((state) => state.users);
-
+  const {users: projectUsers} = useSelector((state) => state.projects);
   const comments = commentsByTask[taskId] || [];
-  
+  console.log("projectId", projectId)
+  console.log("taskId", taskId)
+  console.log("commentsByTask", commentsByTask)
+  console.log("user", user)
+
   // State for edit mode
   const [editingCommentId, setEditingCommentId] = useState(null);
   const [editorContent, setEditorContent] = useState("");
@@ -63,7 +66,6 @@ const CommentSection = ({ taskId, projectId }) => {
     setEditorContent(comment.content);
     setEditingCommentId(comment.id);
     setEditorMode("edit");
-    // Scroll to top editor
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -85,10 +87,10 @@ const CommentSection = ({ taskId, projectId }) => {
     <div className="space-y-6">
       {/* Unified Editor for Create/Edit */}
       <CommentEditor
+      projectId={projectId}
         initialValue={editorContent}
         onSubmit={handleSubmit}
         onCancel={editorMode === "edit" ? handleCancel : undefined}
-        users={projectUsers}
         placeholder={
           editorMode === "edit"
             ? "Edit your comment…"

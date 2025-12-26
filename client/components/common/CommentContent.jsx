@@ -1,24 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
-import { File, Download, Image as ImageIcon } from "lucide-react";
+import PropTypes from "prop-types";
+import Image from "next/image";
+import { File, Download } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
-/**
- * Component to render CKEditor HTML content with proper styling
- * All attachments (images, videos, PDFs) are embedded in the HTML content from the editor
- */
 const CommentContent = ({ content }) => {
-  // Handle empty content
-  if (!content || content.trim() === "") {
-    return (
-      <div className="text-sm text-muted-foreground italic">
-        No content
-      </div>
-    );
-  }
 
-  // Extract file links from HTML content
   const fileLinks = useMemo(() => {
     if (!content) return [];
     
@@ -66,6 +55,15 @@ const CommentContent = ({ content }) => {
     return imgs;
   }, [content]);
 
+  // Handle empty content
+  if (!content || content.trim() === "") {
+    return (
+      <div className="text-sm text-muted-foreground italic">
+        No content
+      </div>
+    );
+  }
+
   // Get full URL for file
   const getFileUrl = (url) => {
     if (url.startsWith("http")) return url;
@@ -94,7 +92,7 @@ const CommentContent = ({ content }) => {
           prose-img:rounded-lg prose-img:max-w-full prose-img:my-4 prose-img:border prose-img:border-border
           prose-code:text-foreground prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-sm
           prose-pre:bg-muted prose-pre:p-4 prose-pre:rounded-lg prose-pre:overflow-x-auto
-          [&_*]:text-foreground [&_ul]:list-disc [&_ol]:list-decimal"
+          **:text-foreground [&_ul]:list-disc [&_ol]:list-decimal"
         dangerouslySetInnerHTML={{ 
           __html: content?.replace(
             /<a\s+([^>]*href=["']([^"']+)["'][^>]*)>/gi,
@@ -122,11 +120,13 @@ const CommentContent = ({ content }) => {
       {imageLinks.length > 0 && (
         <div className="flex flex-wrap gap-2 mt-3">
           {imageLinks.map((img, idx) => (
-            <div key={idx} className="relative group">
-              <img
+            <div key={idx} className="relative group w-[300px] h-48">
+              <Image
                 src={getFileUrl(img.url)}
                 alt={img.alt}
-                className="max-w-xs max-h-48 rounded-lg border border-border object-contain"
+                fill
+                className="rounded-lg border border-border object-contain"
+                unoptimized
               />
             </div>
           ))}
@@ -153,6 +153,10 @@ const CommentContent = ({ content }) => {
       )}
     </div>
   );
+};
+
+CommentContent.propTypes = {
+  content: PropTypes.string,
 };
 
 export default CommentContent;

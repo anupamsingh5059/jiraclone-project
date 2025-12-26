@@ -275,7 +275,7 @@ export default function BrowserTaskPage() {
                 {currentTask.attachments && currentTask.attachments.length > 0 ? (
                   currentTask.attachments.map((attachment, index) => {
                     const attachmentKey = attachment.filename || attachment.path || attachment.url || `${attachment.originalName || 'attachment'}-${index}`;
-                    const attachmentUrl = getAttachmentUrl(attachment);
+                    const attachmentUrl = attachment.url;
                     const isImage = attachment.mimetype?.startsWith("image/") || 
                                    (attachmentUrl && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(attachmentUrl));
 
