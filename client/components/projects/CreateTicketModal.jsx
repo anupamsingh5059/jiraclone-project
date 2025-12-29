@@ -36,7 +36,7 @@ export default function CreateTicketModal({ open, onOpenChange, projectId }) {
   const [formData, setFormData] = useState({
     project: "",
     workType: "task",
-    status: "", // Will be set to statusId, empty means use default
+    status: "", 
     summary: "",
     description: "",
     dueDate: "",

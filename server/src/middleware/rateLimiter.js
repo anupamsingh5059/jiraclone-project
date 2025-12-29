@@ -35,8 +35,8 @@ exports.apiLimiter = rateLimit({
  * Use for password reset, email verification, etc.
  */
 exports.strictLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 3, // Limit each IP to 3 requests per hour
+  windowMs: 60 * 1000, // 1 minute in milliseconds
+  max: 60, // Limit each IP to 30 requests per minute
   message: {
     success: false,
     message: 'Too many attempts, please try again after 1 hour'

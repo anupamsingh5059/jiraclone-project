@@ -35,30 +35,42 @@ if (process.env.NODE_ENV === "production") {
 }
 
 // CORS configuration - Fixed: Only allow whitelisted origins
+const allowedOrigins = [
+  "http://localhost:3001",
+  "http://localhost:3000",
+  process.env.FRONTEND_URL,
+].filter(Boolean); // Remove undefined values
+
 const corsOptions = {
   origin: function (origin, callback) {
     // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin) return callback(null, true);
+    if (!origin) {
+      return callback(null, true);
+    }
     
-    const allowedOrigins = [
-      "http://localhost:3001",
-      "http://localhost:3000",
-      process.env.FRONTEND_URL,
-    ].filter(Boolean); // Remove undefined values
-    
+    // Check if origin is in allowed list
     if (allowedOrigins.includes(origin)) {
-      callback(null, true);
+      // Explicitly return the origin to ensure correct header is set
+      callback(null, origin);
     } else {
+      if (process.env.NODE_ENV === "development") {
+        console.warn(`[CORS] Blocked origin: ${origin}. Allowed origins:`, allowedOrigins);
+      }
       callback(new Error("Not allowed by CORS"));
     }
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "x-session-id"],
   exposedHeaders: ["Content-Range", "X-Content-Range"],
+  preflightContinue: false,
+  optionsSuccessStatus: 204,
 };
 
+// Apply CORS middleware - must be before other middleware
 app.use(cors(corsOptions));
+
+// Explicitly handle OPTIONS preflight requests
 app.options("*", cors(corsOptions));
 
 // Apply rate limiting to all API routes
@@ -149,12 +161,14 @@ try {
   const projectRoutes = require("./routes/projectRoutes.js");
   const taskRoutes = require("./routes/taskRoutes.js");
   const commentRoutes = require("./routes/commentRoutes.js");
+  const teamRoutes = require("./routes/teamRoutes.js");
 
   app.use("/api", authRoutes);
   app.use("/api", userRoutes);
   app.use("/api", projectRoutes);
   app.use("/api", taskRoutes);
   app.use("/api", commentRoutes);
+  app.use("/api", teamRoutes);
 
   app.post("/api/upload", upload.array("upload", 10), async (req, res) => {
     try {

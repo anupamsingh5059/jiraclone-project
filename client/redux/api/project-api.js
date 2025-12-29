@@ -21,5 +21,6 @@ export const projectApi = {
 
   moveStatus: (projectId, statusId, direction) => post(`/projects/${projectId}/statuses/${statusId}/move`, { direction }),
 
+  addProjectMembers: (projectId, userIds) => post(`/projects/${projectId}/members`, { userIds }),
 };
 

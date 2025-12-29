@@ -15,7 +15,7 @@ import { fetchProjects } from "@/redux/slices/projectSlice";
 
 export default function ProjectsPage() {
   const dispatch = useDispatch();
-  const { user, isAuthenticated, authLoading } = useSelector((state) => state.auth);
+  const { user, isAuthenticated, loading: authLoading } = useSelector((state) => state.auth);
   const { projects, loading } = useSelector((state) => state.projects);
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -24,10 +24,14 @@ export default function ProjectsPage() {
   const canCreateProject = user?.role === "admin" || user?.role === "manager";
 
   useEffect(() => {
-    if (isAuthenticated && !authLoading) {
+    console.log("isAuthenticated", isAuthenticated , !authLoading , user);
+    console.log("authLoading", authLoading);
+    console.log("user", user);
+    if (isAuthenticated && !authLoading && user) {
+      console.log("fetching projects");
       dispatch(fetchProjects({ limit: 100 }));
     }
-  }, [dispatch, isAuthenticated, authLoading]);
+  }, [dispatch, isAuthenticated, authLoading, user]);
 
   const handleCreateProject = () => {
     if (canCreateProject) {

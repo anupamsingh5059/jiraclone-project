@@ -17,6 +17,7 @@ const {
   updateCustomStatus,
   deleteCustomStatus,
   moveStatus,
+  addProjectMembers,
 } = require("../controllers/projectController");
 
 // All routes require authentication
@@ -40,6 +41,9 @@ router.delete("/projects/:id/statuses/:statusId", idParamValidator, statusIdPara
 
 // Move status left or right (must come before /projects/:id)
 router.post("/projects/:id/statuses/:statusId/move", idParamValidator, statusIdParamValidator, validate, moveStatus);
+
+// Add members to project (must come before /projects/:id)
+router.post("/projects/:id/members", idParamValidator, validate, addProjectMembers);
 
 // Get project by ID (authenticated users can view) - must be last
 router.get("/projects/:id", idParamValidator, validate, getProjectById);

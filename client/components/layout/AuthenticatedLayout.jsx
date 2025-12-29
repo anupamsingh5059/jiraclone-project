@@ -19,7 +19,7 @@ const publicRoutes = new Set(["/", "/login", "/signup", "/auth/callback"]);
 const VIEW_ROUTES = {
   dashboard: "/dashboard",
   projects: "/projects",
-  team: "/team",
+  team: "/teams",
   admin: "/admin",
   settings: "/settings",
 };
@@ -32,8 +32,6 @@ export default function AuthenticatedLayout({ children }) {
   const [mounted, setMounted] = useState(false);
   const mountedRef = useRef(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  
-
   useEffect(() => {
     if (!mountedRef.current) {
       mountedRef.current = true;
@@ -50,7 +48,6 @@ export default function AuthenticatedLayout({ children }) {
     const checkAuthentication = () => {
       const currentPath = pathname || "/";
       const isPublic = publicRoutes.has(currentPath);
-      const isAdminRoute = currentPath.startsWith("/admin");
 
       if (isPublic) {
         setIsCheckingAuth(false);
@@ -62,10 +59,15 @@ export default function AuthenticatedLayout({ children }) {
         return;
       }
 
-      if (isAdminRoute && user?.role !== "admin") {
-        router.push("/dashboard");
+      // Check if user is trying to access admin routes without admin/manager role
+      const isAdminRoute = currentPath.startsWith("/admin");
+      if (isAdminRoute && user?.role !== "admin" && user?.role !== "manager") {
+        // Redirect non-admins away from admin routes
+        router.push("/projects");
         return;
       }
+
+      // Authentication check complete - allow page to render
       setIsCheckingAuth(false);
     };
 
@@ -127,9 +129,7 @@ export default function AuthenticatedLayout({ children }) {
           <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border shadow-sm shrink-0 min-w-0 overflow-hidden w-full max-w-full">
             <div className="flex h-16 items-center gap-2 px-4 w-full min-w-0 max-w-full">
               <SidebarTrigger className="-ml-1 shrink-0" />
-              <div className="flex-1 min-w-0 overflow-hidden max-w-full">
                 <GlobalHeader />
-              </div>
             </div>
           </header>
           <div className="flex flex-1 flex-col gap-4 p-4 overflow-y-auto min-w-0 w-full max-w-full">

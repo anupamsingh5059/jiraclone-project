@@ -18,6 +18,8 @@ exports.validate = (req, res, next) => {
 
 /**
  * Validation rules for user registration
+ * Password is optional - if provided, it must meet requirements
+ * If not provided, a secure password will be generated (for admin-created users)
  */
 exports.registerValidator = [
   body('email')
@@ -25,10 +27,19 @@ exports.registerValidator = [
     .withMessage('Please provide a valid email address')
     .normalizeEmail(),
   body('password')
-    .isLength({ min: 8 })
-    .withMessage('Password must be at least 8 characters long')
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom((value) => {
+      // If password is provided, validate it strictly
+      if (value) {
+        if (value.length < 8) {
+          throw new Error('Password must be at least 8 characters long');
+        }
+        if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(value)) {
+          throw new Error('Password must contain at least one uppercase letter, one lowercase letter, and one number');
+        }
+      }
+      return true;
+    }),
   body('fullname')
     .trim()
     .notEmpty()

@@ -73,7 +73,7 @@ export default function UserDialog({
   const dialogTitle = isEditMode ? "Edit User" : "Create User";
   const dialogDescription = isEditMode
     ? "Update user information. Leave password empty to keep current password."
-    : "Create a new user account. A password is required for the user to log in.";
+    : "Create a new user account. Password is optional - if not provided, a secure password will be generated and the user will need to reset it.";
   
   let submitLabel;
   if (loading) {
@@ -135,7 +135,7 @@ export default function UserDialog({
                 htmlFor="user-password"
                 className="text-sm font-medium mb-2 block text-foreground"
               >
-                Password
+                Password <span className="text-muted-foreground font-normal">(optional)</span>
               </label>
               <Input
                 id="user-password"
@@ -144,8 +144,12 @@ export default function UserDialog({
                 onChange={(e) =>
                   setFormData({ ...formData, password: e.target.value })
                 }
-                placeholder="Enter password"
+                placeholder="Leave empty to generate secure password"
               />
+              <p className="text-xs text-muted-foreground mt-1">
+                If provided, must be at least 8 characters with uppercase, lowercase, and number.
+                If empty, a secure password will be generated.
+              </p>
             </div>
           )}
           <div>

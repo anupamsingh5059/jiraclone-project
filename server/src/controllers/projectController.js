@@ -1,7 +1,8 @@
-const { Project, User, Role, ProjectStatus, Task, sequelize } = require("../models");
+const { Project, User, Role, ProjectStatus, Task, Team, ProjectUser, ProjectTeam, TeamUser, sequelize } = require("../models");
 const { parsePagination, sendPaginatedResponse } = require("../utils/pagination");
 const { sendError, sendNotFound, sendSuccess } = require("../utils/responseHelpers");
 const { asyncHandler } = require("../utils/resourceHelpers");
+  const { Project, User, ProjectUser } = require("../models");
 
 // Default statuses that should be created for all projects
 const getDefaultStatuses = () => [
@@ -88,7 +89,7 @@ exports.createProject = async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    const { name, category, projectLeadId, status } = req.body;
+    const { name, category, projectLeadId, status, userIds = [], teamIds = [] } = req.body;
 
     // Validate required fields
     if (!name || !projectLeadId) {
@@ -119,6 +120,46 @@ exports.createProject = async (req, res) => {
       });
     }
 
+    // Validate and fetch teams if provided
+    let teams = [];
+    if (teamIds.length > 0) {
+      teams = await Team.findAll({
+        where: { id: teamIds },
+        include: [{
+          model: User,
+          as: 'members',
+          attributes: ['id'],
+          through: { attributes: [] }
+        }],
+        transaction
+      });
+
+      if (teams.length !== teamIds.length) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "One or more team IDs are invalid"
+        });
+      }
+    }
+
+    // Validate user IDs if provided
+    if (userIds.length > 0) {
+      const users = await User.findAll({
+        where: { id: userIds },
+        attributes: ['id'],
+        transaction
+      });
+
+      if (users.length !== userIds.length) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "One or more user IDs are invalid"
+        });
+      }
+    }
+
     // Create project within transaction
     const project = await Project.create({
       key,
@@ -126,6 +167,7 @@ exports.createProject = async (req, res) => {
       category: category || null,
       projectLeadId,
       status: status || 'Active',
+      members: []
     }, { transaction });
 
     // Create default statuses for this project within transaction
@@ -137,23 +179,75 @@ exports.createProject = async (req, res) => {
       }, { transaction });
     }
 
+    // Collect all unique user IDs (from teams + direct user selection)
+    const allUserIds = new Set(userIds);
+
+    // Add team members to the user set
+    teams.forEach(team => {
+      if (team.members) {
+        team.members.forEach(member => {
+          allUserIds.add(member.id);
+        });
+      }
+    });
+
+    // Add teams to project
+    if (teamIds.length > 0) {
+      await ProjectTeam.bulkCreate(
+        teamIds.map(teamId => ({
+          projectId: project.id,
+          teamId
+        })),
+        { transaction }
+      );
+    }
+
+    // Add users to project (deduplicated)
+    if (allUserIds.size > 0) {
+      await ProjectUser.bulkCreate(
+        Array.from(allUserIds).map(userId => ({
+          projectId: project.id,
+          userId
+        })),
+        { transaction }
+      );
+    }
+
     // Commit transaction
     await transaction.commit();
 
-    // Fetch project with project lead details (outside transaction)
-    const projectWithLead = await Project.findByPk(project.id, {
-      include: [{
-        model: User,
-        as: 'projectLead',
-        attributes: ['id', 'email', 'fullname'],
-        include: [{
-          model: Role,
-          attributes: ['id', 'name']
-        }]
-      }]
+    // Fetch project with all relations (outside transaction)
+    const projectWithRelations = await Project.findByPk(project.id, {
+      include: [
+        {
+          model: User,
+          as: 'projectLead',
+          attributes: ['id', 'email', 'fullname'],
+          include: [{
+            model: Role,
+            attributes: ['id', 'name']
+          }]
+        },
+        {
+          model: User,
+          as: 'members',
+          attributes: ['id', 'email', 'fullname'],
+          through: { attributes: [] },
+          include: [{
+            model: Role,
+            attributes: ['id', 'name']
+          }]
+        },
+        {
+          model: Team,
+          as: 'teams',
+          attributes: ['id', 'name'],
+          through: { attributes: [] }
+        }
+      ]
     });
 
-    sendSuccess(res, projectWithLead, "Project created successfully", 201);
+    sendSuccess(res, projectWithRelations, "Project created successfully", 201);
   } catch (error) {
     // Rollback transaction on error
     await transaction.rollback();
@@ -169,15 +263,33 @@ exports.getAllProjects = asyncHandler(async (req, res) => {
   const { count, rows: projects } = await Project.findAndCountAll({
     limit: pagination.limit,
     offset: pagination.offset,
-    include: [{
-      model: User,
-      as: 'projectLead',
-      attributes: ['id', 'email', 'fullname'],
-      include: [{
-        model: Role,
-        attributes: ['id', 'name']
-      }]
-    }],
+    include: [
+      {
+        model: User,
+        as: 'projectLead',
+        attributes: ['id', 'email', 'fullname'],
+        include: [{
+          model: Role,
+          attributes: ['id', 'name']
+        }]
+      },
+      {
+        model: User,
+        as: 'members',
+        attributes: ['id', 'email', 'fullname'],
+        through: { attributes: [] },
+        include: [{
+          model: Role,
+          attributes: ['id', 'name']
+        }]
+      },
+      {
+        model: Team,
+        as: 'teams',
+        attributes: ['id', 'name'],
+        through: { attributes: [] }
+      }
+    ],
     order: [["createdAt", "DESC"]]
   });
 
@@ -189,38 +301,106 @@ exports.getProjectById = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
   const project = await Project.findByPk(id, {
-    include: [{
-      model: User,
-      as: 'projectLead',
-      attributes: ['id', 'email', 'fullname'],
-      include: [{
-        model: Role,
-        attributes: ['id', 'name']
-      }]
-    }]
+    include: [
+      {
+        model: User,
+        as: 'projectLead',
+        attributes: ['id', 'email', 'fullname'],
+        include: [{ model: Role, attributes: ['id', 'name'] }]
+      },
+      {
+        model: User,
+        as: 'members',
+        attributes: ['id', 'email', 'fullname'],
+        through: { attributes: [] },
+        include: [{ model: Role, attributes: ['id', 'name'] }]
+      },
+      {
+        model: Team,
+        as: 'teams',
+        attributes: ['id', 'name'],
+        through: { attributes: [] },
+        include: [{
+          model: User,
+          as: 'members',
+          attributes: ['id', 'email', 'fullname'],
+          through: { attributes: [] },
+          include: [{ model: Role, attributes: ['id', 'name'] }]
+        }]
+      }
+    ]
   });
 
   if (!project) {
     return sendNotFound(res, "Project");
   }
 
-  // Ensure project has default statuses (for backward compatibility with existing projects)
-  const existingStatuses = await ProjectStatus.findAll({
-    where: { projectId: project.id }
-  });
-  
-  if (existingStatuses.length === 0) {
-    // Initialize with default statuses for existing projects without statuses
-    const defaultStatuses = getDefaultStatuses();
-    for (const statusData of defaultStatuses) {
-      await ProjectStatus.create({
-        ...statusData,
-        projectId: project.id
-      });
-    }
-  }
+  // helper to convert sequelize instance to plain object
+  const toPlain = (instance) => {
+    if (!instance) return null;
+    return typeof instance.get === 'function' ? instance.get({ plain: true }) : instance;
+  };
 
-  sendSuccess(res, project, "Project fetched successfully");
+  // Build teams array with their members
+  const teamsResponse = (project.teams || []).map(t => {
+    const plain = toPlain(t);
+    return {
+      id: plain.id,
+      name: plain.name,
+      members: (plain.members || []).map(m => ({
+        id: m.id,
+        email: m.email,
+        fullname: m.fullname,
+        roles: (m.Roles || []).map(r => ({ id: r.id, name: r.name }))
+      }))
+    };
+  });
+
+  // Collect team member ids
+  const teamMemberIds = new Set();
+  teamsResponse.forEach(t => t.members.forEach(m => teamMemberIds.add(m.id)));
+
+  // Members array -> only explicitly added users (not those coming from teams)
+  const directMembers = (project.members || [])
+    .filter(m => !teamMemberIds.has(m.id))
+    .map(m => {
+      const plain = toPlain(m);
+      return {
+        id: plain.id,
+        email: plain.email,
+        fullname: plain.fullname,
+        roles: (plain.Roles || []).map(r => ({ id: r.id, name: r.name }))
+      };
+    });
+
+  // Build deduplicated assignedMembers (include project lead)
+  const assignedMap = new Map();
+  const leadPlain = toPlain(project.projectLead);
+  if (leadPlain) assignedMap.set(leadPlain.id, { ...leadPlain, isProjectLead: true });
+
+  // add team members
+  teamsResponse.forEach(t => {
+    t.members.forEach(m => {
+      const existing = assignedMap.get(m.id);
+      assignedMap.set(m.id, { ...m, isProjectLead: existing ? existing.isProjectLead : false, fromTeam: true });
+    });
+  });
+
+  // add direct members
+  directMembers.forEach(m => {
+    const existing = assignedMap.get(m.id);
+    assignedMap.set(m.id, { ...m, isProjectLead: existing ? existing.isProjectLead : false, fromTeam: existing ? existing.fromTeam : false, explicitlyAdded: true });
+  });
+
+  const assignedMembers = Array.from(assignedMap.values());
+
+  // Return project plus computed arrays
+  sendSuccess(res, {
+    project: project,          // full project with associations
+    teams: teamsResponse,      // teams with members
+    members: directMembers,    // explicitly added members only
+    assignedMembers            // all assigned members deduplicated
+  }, "Project fetched successfully");
 });
 
 
@@ -548,5 +728,65 @@ exports.moveStatus = async (req, res) => {
     });
   }
 };
+
+// Add members to a project
+exports.addProjectMembers = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { userIds } = req.body;
+
+  if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
+    return sendError(res, "User IDs array is required", 400);
+  }
+
+  const project = await Project.findByPk(id);
+  if (!project) {
+    return sendNotFound(res, "Project");
+  }
+
+  const users = await User.findAll({
+    where: { id: userIds }
+  });
+
+  if (users.length !== userIds.length) {
+    return sendError(res, "One or more user IDs are invalid", 400);
+  }
+
+  // Check for existing memberships in ProjectUser
+  const existingMemberships = await ProjectUser.findAll({
+    where: {
+      projectId: id,
+      userId: userIds
+    }
+  });
+
+  const existingUserIds = existingMemberships.map(m => m.userId);
+  const newUserIds = userIds.filter(userId => !existingUserIds.includes(userId));
+
+  if (newUserIds.length === 0) {
+    return sendError(res, "All users are already members of this project", 400);
+  }
+
+  // Add new members
+  await ProjectUser.bulkCreate(
+    newUserIds.map(userId => ({
+      projectId: id,
+      userId
+    }))
+  );
+
+  // Fetch updated project including members (alias 'members' per models/index.js)
+  const updatedProject = await Project.findByPk(id, {
+    include: [
+      {
+        model: User,
+        as: "members",
+        attributes: ["id", "fullname", "email"],
+        through: { attributes: [] }
+      }
+    ]
+  });
+
+  sendSuccess(res, updatedProject, "Users added to project successfully");
+});
 
 

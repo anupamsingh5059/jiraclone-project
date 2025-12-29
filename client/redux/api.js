@@ -4,15 +4,17 @@ export { projectApi } from "./api/project-api";
 export { taskApi } from "./api/task-api";
 export { commentApi } from "./api/comment-api";
 export { uploadApi } from "./api/upload-api";
+export { teamApi } from "./api/team-api";
 
 // Import for unified API object
 import { authApi } from "./api/auth-api";
 import { userApi } from "./api/user-api";
 import { projectApi } from "./api/project-api";
 import { taskApi } from "./api/task-api";
+import { teamApi } from "./api/team-api"
 
 // Export unified API object for backward compatibility
-export const api = {
+const api = {
   // Auth endpoints
   register: authApi.register,
   login: authApi.login,
@@ -29,6 +31,7 @@ export const api = {
   getAllProjects: projectApi.getAllProjects,
   getProjectById: projectApi.getProjectById,
   createProject: projectApi.createProject,
+  addProjectMembers: projectApi.addProjectMembers,
 
   // Task endpoints
   createTask: taskApi.createTask,
@@ -36,5 +39,18 @@ export const api = {
   getTaskById: taskApi.getTaskById,
   updateTask: taskApi.updateTask,
   deleteTask: taskApi.deleteTask,
+
+  // Team endpoints
+  getAllTeams: teamApi.getAllTeams,
+  getTeamById: teamApi.getTeamById,
+  createTeam: teamApi.createTeam,
+  updateTeam: teamApi.updateTeam,
+  deleteTeam: teamApi.deleteTeam,
+  addUsersToTeam: teamApi.addUsersToTeam,
+  removeUsersFromTeam: teamApi.removeUsersFromTeam,
+ 
 };
+
+export { api };
+export default api;
 

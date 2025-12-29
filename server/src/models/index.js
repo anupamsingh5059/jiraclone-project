@@ -4,8 +4,12 @@ const projectModel = require('./projectModel');
 const taskModel = require('./taskModel');
 const projectStatusModel = require('./projectStatusModel');
 const commentModel = require('./commentModel');
+const teamModel = require('./teamModel');
+const teamUserModel = require('./teamUserModel');
+const projectUserModel = require('./projectUserModel');
+const projectTeamModel = require('./projectTeamModel');
 
-let User, Role, Project, Task, ProjectStatus, Comments;
+let User, Role, Project, Task, ProjectStatus, Comments, Team, TeamUser, ProjectUser, ProjectTeam;
 let sequelizeInstance;
 
 function initModels(sequelize) {
@@ -16,6 +20,10 @@ function initModels(sequelize) {
   Task = taskModel(sequelize);
   ProjectStatus = projectStatusModel(sequelize);
   Comments = commentModel(sequelize);
+  Team = teamModel(sequelize);
+  TeamUser = teamUserModel(sequelize);
+  ProjectUser = projectUserModel(sequelize);
+  ProjectTeam = projectTeamModel(sequelize);
   
   User.belongsTo(Role, { foreignKey: 'roleId' });
   Role.hasMany(User, { foreignKey: 'roleId' });
@@ -63,21 +71,71 @@ function initModels(sequelize) {
   Comments.belongsTo(Comments, { foreignKey: 'parentCommentId', as: 'parentComment' });
   Comments.hasMany(Comments, { foreignKey: 'parentCommentId', as: 'replies' });
 
-  return { User, Role, Project, Task, ProjectStatus, Comments, sequelize };
+  // Team relationships
+  Team.belongsTo(User, { foreignKey: 'createdById', as: 'createdBy' });
+  User.hasMany(Team, { foreignKey: 'createdById', as: 'createdTeams' });
+
+  // Many-to-many relationship between Team and User through TeamUser
+  Team.belongsToMany(User, {
+    through: TeamUser,
+    foreignKey: 'teamId',
+    otherKey: 'userId',
+    as: 'members'
+  });
+  User.belongsToMany(Team, {
+    through: TeamUser,
+    foreignKey: 'userId',
+    otherKey: 'teamId',
+    as: 'teams'
+  });
+
+  // Many-to-many relationship between Project and User through ProjectUser
+  Project.belongsToMany(User, {
+    through: ProjectUser,
+    foreignKey: 'projectId',
+    otherKey: 'userId',
+    as: 'members'
+  });
+  User.belongsToMany(Project, {
+    through: ProjectUser,
+    foreignKey: 'userId',
+    otherKey: 'projectId',
+    as: 'projects'
+  });
+
+  // Many-to-many relationship between Project and Team through ProjectTeam
+  Project.belongsToMany(Team, {
+    through: ProjectTeam,
+    foreignKey: 'projectId',
+    otherKey: 'teamId',
+    as: 'teams'
+  });
+  Team.belongsToMany(Project, {
+    through: ProjectTeam,
+    foreignKey: 'teamId',
+    otherKey: 'projectId',
+    as: 'projects'
+  });
+
+  return { User, Role, Project, Task, ProjectStatus, Comments, Team, TeamUser, ProjectUser, ProjectTeam, sequelize };
 }
 
 async function syncDatabase(force = false, alter = false) {
-  if (!User || !Role || !Project || !Task || !ProjectStatus || !Comments) {
+  if (!User || !Role || !Project || !Task || !ProjectStatus || !Comments || !Team || !TeamUser || !ProjectUser || !ProjectTeam) {
     throw new Error('Models not initialized. Call initModels() first.');
   }
   
-  // Sync in order: Role first, then User, then Project, then ProjectStatus, then Task, then Comments
+  // Sync in order: Role first, then User, then Project, then ProjectStatus, then Task, then Comments, then Team, then TeamUser, then ProjectUser, then ProjectTeam
   await Role.sync({ force, alter });
   await User.sync({ force, alter });
   await Project.sync({ force, alter });
   await ProjectStatus.sync({ force, alter });
   await Task.sync({ force, alter });
   await Comments.sync({ force, alter });
+  await Team.sync({ force, alter });
+  await TeamUser.sync({ force, alter });
+  await ProjectUser.sync({ force, alter });
+  await ProjectTeam.sync({ force, alter });
 }
 
 module.exports = {
@@ -118,6 +176,30 @@ module.exports = {
       throw new Error('Models not initialized. Call initModels() first.');
     }
     return Comments;
+  },
+  get Team() {
+    if (!Team) {
+      throw new Error('Models not initialized. Call initModels() first.');
+    }
+    return Team;
+  },
+  get TeamUser() {
+    if (!TeamUser) {
+      throw new Error('Models not initialized. Call initModels() first.');
+    }
+    return TeamUser;
+  },
+  get ProjectUser() {
+    if (!ProjectUser) {
+      throw new Error('Models not initialized. Call initModels() first.');
+    }
+    return ProjectUser;
+  },
+  get ProjectTeam() {
+    if (!ProjectTeam) {
+      throw new Error('Models not initialized. Call initModels() first.');
+    }
+    return ProjectTeam;
   },
   get sequelize() {
     if (!sequelizeInstance) {

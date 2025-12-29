@@ -30,7 +30,7 @@ const SidebarComponent = ({ user, onLogout, currentView, onViewChange }) => {
 
   const menuItems = [
     { id: "projects", label: "Projects", icon: FolderKanban },
-    { id: "team", label: "Team", icon: Users },
+    { id: "team", label: "Teams", icon: Users },
     { id: "admin", label: "Admin Panel", icon: Shield, roles: ["admin", "manager"] },
     { id: "settings", label: "Settings", icon: Settings },
   ];

@@ -32,8 +32,8 @@ export default function AdminPage() {
     }
 
     const userRole = currentUser?.Role?.name || currentUser?.role;
-    if (userRole !== "admin" && userRole !== "manager") {
-      router.push("/dashboard");
+    if (userRole === "user") {
+      router.push("/projects");
     }
   }, [mounted, isAuthenticated, currentUser, router]);
 

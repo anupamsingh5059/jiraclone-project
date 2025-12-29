@@ -85,14 +85,19 @@ export default function UsersManagementPage() {
         setIsUserDialogOpen(false);
         setSelectedUser(null);
       } else {
-        const result = await dispatch(
-          registerUser({
-            email: formData.email,
-            fullname: formData.fullname,
-            password: formData.password,
-            roleName: formData.roleName,
-          })
-        );
+        // Only include password if it's provided (not empty)
+        const registerData = {
+          email: formData.email,
+          fullname: formData.fullname,
+          roleName: formData.roleName,
+        };
+        
+        // Only add password if it's not empty
+        if (formData?.password?.trim()) {
+          registerData.password = formData.password;
+        }
+        
+        const result = await dispatch(registerUser(registerData));
 
         if (registerUser.fulfilled.match(result)) {
           setIsUserDialogOpen(false);
@@ -267,7 +272,6 @@ export default function UsersManagementPage() {
                   },
                 ]}
               />
-
 
           {/* Error Message */}
           {error && (

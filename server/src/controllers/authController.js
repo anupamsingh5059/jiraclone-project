@@ -20,12 +20,20 @@ exports.register = async (req, res) => {
       });
     }
     
+    // If password is not provided, generate a secure random password
+    // This is useful for admin-created users who will receive a password reset link
+    let finalPassword = password;
+    if (!finalPassword) {
+      const crypto = require('crypto');
+      finalPassword = crypto.randomBytes(32).toString('hex');
+    }
+    
     const role = await Role.create({ name: roleName || 'user' });
     // Password will be hashed by the model's beforeCreate hook
     const user = await User.create({
       email,
       fullname,
-      password,
+      password: finalPassword,
       roleId: role.id,
     });
 
