@@ -16,9 +16,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, X, Check } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { useDispatch } from "react-redux";
-import { fetchProjectById } from "@/redux/slices/projectSlice";
+import { addProjectMembers, fetchProjectById } from "@/redux/slices/projectSlice";
 import { api } from "@/redux/api";
 import { cn } from "@/lib/utils";
 
@@ -35,13 +35,13 @@ export default function AddProjectMembersModal({
   open,
   onOpenChange,
   projectId,
-  alreadyAssignedIds = [], // array of user IDs already in the project
+  alreadyAssignedIds = [],
 }) {
   const dispatch = useDispatch();
 
   const [search, setSearch] = useState("");
   const [users, setUsers] = useState([]);
-  const [selected, setSelected] = useState([]); // will contain full user objects
+  const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -109,25 +109,30 @@ export default function AddProjectMembersModal({
 
   const handleAddMembers = async () => {
     // Only send users that are NOT already assigned
-    const newUserIds = selected
+    const userIds = selected
       .filter((u) => !alreadyAssignedIds.includes(u.id))
       .map((u) => u.id);
 
-    if (newUserIds.length === 0) {
+    if (userIds.length === 0) {
       // Nothing new to add → just close
       onOpenChange(false);
       return;
     }
 
+    if (!projectId) {
+      console.error("Project ID is required");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const res = await api.addProjectMembers(projectId, { userIds: newUserIds });
+      const result = await dispatch(
+        addProjectMembers({ projectId, userIds })
+      ).unwrap();
 
-      if (res?.success || res?.status === 200 || res?.ok) {
+      if (result) {
         dispatch(fetchProjectById(projectId));
         onOpenChange(false);
-      } else {
-        console.error("Failed to add members:", res);
       }
     } catch (err) {
       console.error("Failed to add members:", err);

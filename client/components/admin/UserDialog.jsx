@@ -129,29 +129,6 @@ export default function UserDialog({
               placeholder="John Doe"
             />
           </div>
-          {!isEditMode && (
-            <div>
-              <label
-                htmlFor="user-password"
-                className="text-sm font-medium mb-2 block text-foreground"
-              >
-                Password <span className="text-muted-foreground font-normal">(optional)</span>
-              </label>
-              <Input
-                id="user-password"
-                type="password"
-                value={formData.password}
-                onChange={(e) =>
-                  setFormData({ ...formData, password: e.target.value })
-                }
-                placeholder="Leave empty to generate secure password"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                If provided, must be at least 8 characters with uppercase, lowercase, and number.
-                If empty, a secure password will be generated.
-              </p>
-            </div>
-          )}
           <div>
             <label
               htmlFor="user-role"

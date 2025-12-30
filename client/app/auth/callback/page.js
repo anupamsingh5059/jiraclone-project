@@ -21,13 +21,21 @@ export default function AuthCallbackPage() {
           const user = JSON.parse(decodeURIComponent(userParam));
           dispatch(setCredentials({ user, token }));
           
-          router.replace("/projects");
+          if (user.passwordChangeRequired) {
+            router.replace("/change-password");
+          } else {
+            router.replace("/projects");
+          }
         } else {
           try {
             const data = await authApi.getCurrentUser();
             dispatch(setCredentials({ user: data.user, token: data.token }));
             
-            router.replace("/projects");
+            if (data.user?.passwordChangeRequired) {
+              router.replace("/change-password");
+            } else {
+              router.replace("/projects");
+            }
           } catch (error) {
             console.error("Failed to get current user:", error);
             router.push("/login?error=oauth_failed");

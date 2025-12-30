@@ -2,7 +2,7 @@ const bcrypt = require("bcryptjs");
 const { User, Role } = require("../models");
 const generateToken = require("../utils/generateToken");
 const { createSession, deleteSession } = require("../services/session");
-const { queueEmail } = require("../services/email/emailService");
+const { queueEmail } = require("../services/notifications/emailService");
 
 const frontendUrl = process.env.FRONTEND_URL;
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'sessionId';
@@ -21,33 +21,55 @@ exports.register = async (req, res) => {
     }
     
     // If password is not provided, generate a secure random password
-    // This is useful for admin-created users who will receive a password reset link
+    // This is useful for admin-created users who will receive the password via email
     let finalPassword = password;
+    let isTemporaryPassword = false;
     if (!finalPassword) {
       const crypto = require('crypto');
-      finalPassword = crypto.randomBytes(32).toString('hex');
+      finalPassword = crypto.randomBytes(16).toString('base64').slice(0, 16);
+      isTemporaryPassword = true;
     }
     
-    const role = await Role.create({ name: roleName || 'user' });
+    // Find existing role or create new one
+    let role = await Role.findOne({ where: { name: roleName || 'user' } });
+    if (!role) {
+      role = await Role.create({ name: roleName || 'user' });
+    }
+    
     // Password will be hashed by the model's beforeCreate hook
     const user = await User.create({
       email,
       fullname,
       password: finalPassword,
       roleId: role.id,
+      passwordChangeRequired: isTemporaryPassword, // Require password change for admin-created users
     });
 
     // Queue welcome email (non-blocking)
+    // Store the plain password temporarily for email (only if it was auto-generated)
+    const passwordForEmail = isTemporaryPassword ? finalPassword : null;
+    
     try {
-      await queueEmail({
+      console.log(`[Register] Queuing signup email for ${user.email}, temporaryPassword: ${isTemporaryPassword ? 'YES' : 'NO'}`);
+      const emailResult = await queueEmail({
         to: user.email,
         type: "SIGNUP",
         data: {
           fullname: user.fullname,
+          temporaryPassword: passwordForEmail,
+          loginUrl: `${frontendUrl || 'http://localhost:3000'}/login`,
+          changePasswordUrl: `${frontendUrl || 'http://localhost:3000'}/change-password`,
         },
       });
+      console.log(`[Register] Email queued successfully:`, emailResult);
     } catch (emailError) {
-      console.error("Failed to queue signup email:", emailError);
+      console.error("[Register] Failed to queue signup email:", emailError);
+      console.error("[Register] Email error details:", {
+        message: emailError.message,
+        stack: emailError.stack,
+        to: user.email,
+        type: "SIGNUP"
+      });
       // Don't fail registration if email queue fails
     }
 
@@ -116,6 +138,7 @@ exports.login = async (req, res) => {
           email: user.email,
           fullname: user.fullname,
           role: userRole ? userRole.name : null,
+          passwordChangeRequired: user.passwordChangeRequired || false,
         },
       },
     });
@@ -166,6 +189,78 @@ exports.oauthSuccess = async (req, res) => {
   } catch (error) {
     console.error("OAuth success callback error:", error);
     res.redirect(`${frontendUrl}/login?error=oauth_failed`);
+  }
+};
+
+// CHANGE PASSWORD
+exports.changePassword = async (req, res) => {
+  try {
+    const userId = req.currentUser?.id;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized"
+      });
+    }
+
+    const { currentPassword, newPassword } = req.body;
+
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be at least 6 characters"
+      });
+    }
+
+    const user = await User.scope('withPassword').findByPk(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found"
+      });
+    }
+
+    // If password change is required (temporary password), skip current password check
+    if (user.passwordChangeRequired) {
+      // User is changing from temporary password - no need to verify current password
+      await user.update({
+        password: newPassword,
+        passwordChangeRequired: false
+      });
+    } else {
+      // Regular password change - verify current password
+      if (!currentPassword) {
+        return res.status(400).json({
+          success: false,
+          message: "Current password is required"
+        });
+      }
+
+      const match = await bcrypt.compare(currentPassword, user.password);
+      if (!match) {
+        return res.status(401).json({
+          success: false,
+          message: "Current password is incorrect"
+        });
+      }
+
+      await user.update({
+        password: newPassword,
+        passwordChangeRequired: false
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Password changed successfully"
+    });
+  } catch (err) {
+    console.error("Change password error:", err);
+    res.status(500).json({
+      success: false,
+      message: "Failed to change password",
+      error: process.env.NODE_ENV === "development" ? err.message : undefined
+    });
   }
 };
 

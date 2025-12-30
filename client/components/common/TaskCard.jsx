@@ -362,12 +362,14 @@ const TaskCard = ({
                         value={task?.assigneeId || task?.assignee?.id || task?.assignee}
                         onChange={async (newAssigneeId) => {
                           if (task?.id) {
-                            await dispatch(updateTask({ 
+                            const result = await dispatch(updateTask({ 
                               id: task.id, 
-                              data: { assigneeId: newAssigneeId } 
+                              data: { assigneeId: newAssigneeId || null } 
                             }));
-                            if (onAssigneeChange) {
-                              onAssigneeChange(task.id, newAssigneeId);
+                            if (result.type === "tasks/updateTask/fulfilled") {
+                              if (onAssigneeChange) {
+                                onAssigneeChange(task.id, newAssigneeId);
+                              }
                             }
                           }
                         }}

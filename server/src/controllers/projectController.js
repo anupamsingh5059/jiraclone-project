@@ -1,8 +1,8 @@
-const { Project, User, Role, ProjectStatus, Task, Team, ProjectUser, ProjectTeam, TeamUser, sequelize } = require("../models");
+const { Project, User, Role, ProjectStatus, Task, Team, ProjectUser, ProjectTeam, sequelize } = require("../models");
 const { parsePagination, sendPaginatedResponse } = require("../utils/pagination");
 const { sendError, sendNotFound, sendSuccess } = require("../utils/responseHelpers");
 const { asyncHandler } = require("../utils/resourceHelpers");
-  const { Project, User, ProjectUser } = require("../models");
+const { createNotifications } = require("../services/notifications/notificationService");
 
 // Default statuses that should be created for all projects
 const getDefaultStatuses = () => [
@@ -247,6 +247,26 @@ exports.createProject = async (req, res) => {
       ]
     });
 
+    // Send notifications to all added members (excluding project lead who created it)
+    const actorId = req.currentUser?.id || projectLeadId;
+    const membersToNotify = projectWithRelations.members?.filter(
+      member => member.id !== actorId
+    ) || [];
+
+    if (membersToNotify.length > 0) {
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
+      await createNotifications('project_added', {
+        actorId,
+        recipients: membersToNotify,
+        metadata: {
+          projectName: project.name,
+          projectKey: project.key,
+          actorName: req.currentUser?.fullname || req.currentUser?.email || 'Someone',
+          projectUrl: `${frontendUrl}/projects/${project.key}/boards/${project.id}`,
+        }
+      });
+    }
+
     sendSuccess(res, projectWithRelations, "Project created successfully", 201);
   } catch (error) {
     // Rollback transaction on error
@@ -396,10 +416,10 @@ exports.getProjectById = asyncHandler(async (req, res) => {
 
   // Return project plus computed arrays
   sendSuccess(res, {
-    project: project,          // full project with associations
-    teams: teamsResponse,      // teams with members
-    members: directMembers,    // explicitly added members only
-    assignedMembers            // all assigned members deduplicated
+    project: project,     
+    teams: teamsResponse,
+    members: directMembers, 
+    assignedMembers
   }, "Project fetched successfully");
 });
 
@@ -782,9 +802,44 @@ exports.addProjectMembers = asyncHandler(async (req, res) => {
         as: "members",
         attributes: ["id", "fullname", "email"],
         through: { attributes: [] }
+      },
+      {
+        model: User,
+        as: 'projectLead',
+        attributes: ['id', 'email', 'fullname']
       }
     ]
   });
+
+  // Send notifications to newly added members
+  const newMembers = await User.findAll({
+    where: { id: newUserIds },
+    attributes: ['id', 'email', 'fullname']
+  });
+
+  if (newMembers.length > 0) {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
+    const actorId = req.currentUser?.id;
+    
+    console.log(`[Project Members] Sending notifications to ${newMembers.length} new members`);
+    console.log(`[Project Members] Members:`, newMembers.map(m => ({ id: m.id, email: m.email, fullname: m.fullname })));
+    
+    try {
+      await createNotifications('project_added', {
+        actorId,
+        recipients: newMembers,
+        metadata: {
+          projectName: updatedProject.name,
+          projectKey: updatedProject.key,
+          actorName: req.currentUser?.fullname || req.currentUser?.email || 'Someone',
+          projectUrl: `${frontendUrl}/projects/${updatedProject.key}/boards/${updatedProject.id}`,
+        }
+      });
+      console.log(`[Project Members] Notifications queued successfully`);
+    } catch (error) {
+      console.error(`[Project Members] Failed to send notifications:`, error);
+    }
+  }
 
   sendSuccess(res, updatedProject, "Users added to project successfully");
 });

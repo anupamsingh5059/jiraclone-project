@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 
 const PopoverContext = React.createContext({
@@ -73,6 +74,7 @@ PopoverTrigger.displayName = "PopoverTrigger"
 const PopoverContent = React.forwardRef(({ className, side = "bottom", align = "start", sideOffset = 4, children, ...props }, ref) => {
   const { open, onOpenChange, triggerRef } = React.useContext(PopoverContext)
   const contentRef = React.useRef(null)
+  const [position, setPosition] = React.useState({ top: 0, left: 0 })
   
   React.useEffect(() => {
     const handleClickOutside = (event) => {
@@ -95,30 +97,62 @@ const PopoverContent = React.forwardRef(({ className, side = "bottom", align = "
     }
   }, [open, onOpenChange, triggerRef])
   
+  React.useEffect(() => {
+    if (!open || !triggerRef.current) {
+      setPosition({ top: 0, left: 0 })
+      return
+    }
+    
+    const updatePosition = () => {
+      if (!triggerRef.current) return
+      
+      const triggerRect = triggerRef.current.getBoundingClientRect()
+      const scrollX = window.scrollX || window.pageXOffset
+      const scrollY = window.scrollY || window.pageYOffset
+      
+      let top = 0
+      let left = 0
+      const contentWidth = 384 // w-96 = 384px
+      
+      if (side === "bottom") {
+        top = triggerRect.bottom + scrollY + sideOffset
+        if (align === "start") left = triggerRect.left + scrollX
+        else if (align === "center") left = triggerRect.left + scrollX + (triggerRect.width / 2) - (contentWidth / 2)
+        else if (align === "end") left = triggerRect.right + scrollX - contentWidth
+      } else if (side === "top") {
+        const contentHeight = contentRef.current?.offsetHeight || 400
+        top = triggerRect.top + scrollY - contentHeight - sideOffset
+        if (align === "start") left = triggerRect.left + scrollX
+        else if (align === "center") left = triggerRect.left + scrollX + (triggerRect.width / 2) - (contentWidth / 2)
+        else if (align === "end") left = triggerRect.right + scrollX - contentWidth
+      } else if (side === "right") {
+        left = triggerRect.right + scrollX + sideOffset
+        if (align === "start") top = triggerRect.top + scrollY
+        else if (align === "center") top = triggerRect.top + scrollY + (triggerRect.height / 2)
+        else if (align === "end") top = triggerRect.bottom + scrollY
+      } else if (side === "left") {
+        left = triggerRect.left + scrollX - contentWidth - sideOffset
+        if (align === "start") top = triggerRect.top + scrollY
+        else if (align === "center") top = triggerRect.top + scrollY + (triggerRect.height / 2)
+        else if (align === "end") top = triggerRect.bottom + scrollY
+      }
+      
+      setPosition({ top, left })
+    }
+    
+    updatePosition()
+    window.addEventListener("scroll", updatePosition, true)
+    window.addEventListener("resize", updatePosition)
+    
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true)
+      window.removeEventListener("resize", updatePosition)
+    }
+  }, [open, side, align, sideOffset])
+  
   if (!open) return null
   
-  const sideClasses = {
-    top: "bottom-full",
-    bottom: "top-full",
-    left: "right-full",
-    right: "left-full",
-  }
-  
-  const alignClasses = {
-    start: side === "bottom" || side === "top" ? "left-0" : "top-0",
-    center: side === "bottom" || side === "top" ? "left-1/2 -translate-x-1/2" : "top-1/2 -translate-y-1/2",
-    end: side === "bottom" || side === "top" ? "right-0" : "bottom-0",
-  }
-  
-  const getOffsetStyle = () => {
-    if (side === "bottom") return { marginTop: `${sideOffset}px` }
-    if (side === "top") return { marginBottom: `${sideOffset}px` }
-    if (side === "right") return { marginLeft: `${sideOffset}px` }
-    if (side === "left") return { marginRight: `${sideOffset}px` }
-    return {}
-  }
-  
-  return (
+  const content = (
     <div
       ref={(node) => {
         contentRef.current = node
@@ -129,18 +163,21 @@ const PopoverContent = React.forwardRef(({ className, side = "bottom", align = "
         }
       }}
       className={cn(
-        "absolute z-50 min-w-32 rounded-md border bg-popover p-1 text-popover-foreground shadow-md",
-        sideClasses[side] || sideClasses.bottom,
-        alignClasses[align] || alignClasses.start,
-        "animate-in fade-in-0 zoom-in-95",
+        "fixed z-[9999] min-w-32 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg",
         className
       )}
-      style={getOffsetStyle()}
+      style={{ top: `${position.top}px`, left: `${position.left}px` }}
       {...props}
     >
       {children}
     </div>
   )
+  
+  if (typeof window !== "undefined") {
+    return createPortal(content, document.body)
+  }
+  
+  return content
 })
 PopoverContent.displayName = "PopoverContent"
 

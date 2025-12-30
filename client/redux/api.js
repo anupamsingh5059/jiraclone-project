@@ -5,6 +5,7 @@ export { taskApi } from "./api/task-api";
 export { commentApi } from "./api/comment-api";
 export { uploadApi } from "./api/upload-api";
 export { teamApi } from "./api/team-api";
+export { notificationApi } from "./api/notification-api";
 
 // Import for unified API object
 import { authApi } from "./api/auth-api";
@@ -18,6 +19,7 @@ const api = {
   // Auth endpoints
   register: authApi.register,
   login: authApi.login,
+  changePassword: authApi.changePassword,
 
   // User management endpoints
   getAllUsers: userApi.getAllUsers,

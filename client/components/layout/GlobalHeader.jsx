@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import SearchInput from "@/components/common/SearchInput";
+import NotificationDropdown from "@/components/common/NotificationDropdown";
 import { Button } from "@/components/ui/Button";
-import { Bell, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import CreateTicketModal from "@/components/projects/CreateTicketModal";
 
 export default function GlobalHeader() {
@@ -22,14 +23,7 @@ export default function GlobalHeader() {
           />
         </div>
         <div className="flex items-center space-x-3 ml-4 shrink-0">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="relative"
-          >
-            <Bell size={20} />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-destructive rounded-full animate-pulse" />
-          </Button>
+          <NotificationDropdown />
           <Button
             variant="default"
             size="sm"

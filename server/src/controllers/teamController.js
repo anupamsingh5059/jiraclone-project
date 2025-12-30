@@ -2,6 +2,7 @@ const { Team, User, TeamUser, Role } = require("../models");
 const { parsePagination, sendPaginatedResponse } = require("../utils/pagination");
 const { sendError, sendNotFound, sendSuccess } = require("../utils/responseHelpers");
 const { asyncHandler } = require("../utils/resourceHelpers");
+const { createNotifications } = require("../services/notifications/notificationService");
 
 // Get all teams (with pagination)
 exports.getAllTeams = asyncHandler(async (req, res) => {
@@ -131,6 +132,24 @@ exports.createTeam = asyncHandler(async (req, res) => {
       }
     ]
   });
+
+  // Send notifications to all added members (excluding creator)
+  const membersToNotify = teamWithRelations.members?.filter(
+    member => member.id !== createdById
+  ) || [];
+
+  if (membersToNotify.length > 0) {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    await createNotifications('team_added', {
+      actorId: createdById,
+      recipients: membersToNotify,
+      metadata: {
+        teamName: team.name,
+        actorName: req.currentUser?.fullname || req.currentUser?.email || 'Someone',
+        teamUrl: `${frontendUrl}/teams`,
+      }
+    });
+  }
 
   sendSuccess(res, teamWithRelations, "Team created successfully", 201);
 });
@@ -266,6 +285,32 @@ exports.addUsersToTeam = asyncHandler(async (req, res) => {
       }
     ]
   });
+
+  // Send notifications to newly added members (excluding the actor who added them)
+  const newMembers = await User.findAll({
+    where: { id: newUserIds },
+    attributes: ['id', 'email', 'fullname']
+  });
+
+  const actorId = req.currentUser?.id;
+  // Filter out the actor - don't notify someone when they add themselves
+  const membersToNotify = newMembers.filter(member => member.id !== actorId);
+
+  if (membersToNotify.length > 0) {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    console.log(`[Team Members] Sending notifications to ${membersToNotify.length} new members for team ${updatedTeam.name}`);
+    await createNotifications('team_added', {
+      actorId,
+      recipients: membersToNotify,
+      metadata: {
+        teamName: updatedTeam.name,
+        actorName: req.currentUser?.fullname || req.currentUser?.email || 'Someone',
+        teamUrl: `${frontendUrl}/teams`,
+      }
+    });
+  } else if (newMembers.length > 0) {
+    console.log(`[Team Members] Skipping notification - user added themselves to team ${updatedTeam.name}`);
+  }
 
   sendSuccess(res, updatedTeam, "Users added to team successfully");
 });

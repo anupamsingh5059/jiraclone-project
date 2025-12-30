@@ -2,7 +2,8 @@ const { Task, Project, User, ProjectStatus } = require("../models");
 const { sendError, sendNotFound, sendSuccess } = require("../utils/responseHelpers");
 const { asyncHandler, findResourceOr404 } = require("../utils/resourceHelpers");
 const { processUploadedFiles, extractFilesFromRequest } = require("../utils/uploadUtils");
-const { queueEmail } = require("../services/email/emailService");
+const { queueEmail } = require("../services/notifications/emailService");
+const { createNotifications } = require("../services/notifications/notificationService");
 
 // Create a new task
 exports.createTask = async (req, res) => {
@@ -121,6 +122,35 @@ exports.createTask = async (req, res) => {
       attachments: attachments.length > 0 ? attachments : []
     });
 
+
+    // Collect recipients for notifications
+    const recipients = [];
+
+    // 1. Assignee (if any and not the creator)
+    if (task.assigneeId && task.assigneeId !== createdById) {
+      const assignee = await User.findByPk(task.assigneeId, { attributes: ['id', 'email', 'fullname'] });
+      if (assignee) recipients.push(assignee);
+    }
+
+    // 2. Send notifications if there are recipients (in-app only, no email)
+    if (recipients.length > 0) {
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+      await createNotifications('task_created', {
+        taskId: task.id,
+        actorId: createdById,
+        recipients,
+        metadata: {
+          summary: task.summary,
+          taskKey: `${project.key}-${task.id}`,
+          projectKey: project.key,
+          projectName: project.name,
+          actorName: req.currentUser?.fullname || req.currentUser?.email || 'Someone',
+          taskUrl: `${frontendUrl}/browser/${task.id}`,
+        },
+        sendEmail: false
+      });
+    }
+
     // Fetch task with related data
     const taskWithRelations = await Task.findByPk(task.id, {
       include: [
@@ -148,35 +178,6 @@ exports.createTask = async (req, res) => {
       ]
     });
 
-    // Send email notification (non-blocking)
-    try {
-      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-      const recipient = taskWithRelations.assignee || taskWithRelations.createdBy;
-      const isAssignee = !!taskWithRelations.assignee;
-      
-      if (recipient && recipient.email) {
-        await queueEmail({
-          to: recipient.email,
-          type: "TASK_CREATED",
-          data: {
-            taskSummary: taskWithRelations.summary,
-            taskDescription: taskWithRelations.description,
-            projectName: taskWithRelations.project?.name,
-            projectKey: taskWithRelations.project?.key,
-            priority: taskWithRelations.priority,
-            statusName: taskWithRelations.status?.name,
-            dueDate: taskWithRelations.dueDate,
-            createdByName: taskWithRelations.createdBy?.fullname,
-            recipientName: recipient.fullname,
-            isAssignee,
-            taskUrl: `${frontendUrl}/projects/${taskWithRelations.project?.key}/boards/${taskWithRelations.id}`,
-          },
-        });
-      }
-    } catch (emailError) {
-      console.error("Failed to send task created email:", emailError);
-      // Don't fail task creation if email fails
-    }
 
     sendSuccess(res, taskWithRelations, "Task created successfully", 201);
   } catch (error) {
@@ -300,9 +301,10 @@ exports.updateTask = async (req, res) => {
       });
     }
 
-    // Store old status for email notification
+    // Store old values for notifications
     const oldStatusId = task.statusId;
     const oldStatusName = task.status?.name;
+    const oldAssigneeId = task.assigneeId;
 
     // If statusId is being updated, verify it exists and belongs to the project
     if (updateData.statusId) {
@@ -317,6 +319,11 @@ exports.updateTask = async (req, res) => {
       }
     }
 
+    // Normalize assigneeId - convert "unassigned" string to null
+    if (updateData.assigneeId === "unassigned" || updateData.assigneeId === "") {
+      updateData.assigneeId = null;
+    }
+    
     // Update task
     await task.update(updateData);
 
@@ -347,35 +354,135 @@ exports.updateTask = async (req, res) => {
       ]
     });
 
-    // Send email notification if status changed (non-blocking)
+    // Handle notifications for status change and assignment
+    const recipients = [];
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const currentUser = req.currentUser;
+
+    // Notify about status change
     if (updateData.statusId && oldStatusId !== updateData.statusId) {
-      try {
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-        const recipient = updatedTask.assignee || updatedTask.createdBy;
-        const isAssignee = !!updatedTask.assignee;
-        const currentUser = req.currentUser;
-        
-        if (recipient && recipient.email) {
-          await queueEmail({
-            to: recipient.email,
-            type: "TASK_STATUS_CHANGED",
-            data: {
-              taskSummary: updatedTask.summary,
-              projectName: updatedTask.project?.name,
-              projectKey: updatedTask.project?.key,
-              oldStatusName,
-              newStatusName: updatedTask.status?.name,
-              updatedByName: currentUser?.fullname || currentUser?.email || "System",
-              recipientName: recipient.fullname,
-              isAssignee,
-              taskUrl: `${frontendUrl}/browser/${updatedTask.id}`,
-            },
-          });
-        }
-      } catch (emailError) {
-        console.error("Failed to send status changed email:", emailError);
-        // Don't fail task update if email fails
+      if (updatedTask.assignee && updatedTask.assignee.id !== currentUser?.id) {
+        recipients.push(updatedTask.assignee);
+      } else if (updatedTask.createdBy && updatedTask.createdBy.id !== currentUser?.id) {
+        recipients.push(updatedTask.createdBy);
       }
+
+      if (recipients.length > 0) {
+        await createNotifications('task_status_changed', {
+          taskId: updatedTask.id,
+          actorId: currentUser?.id,
+          recipients,
+          metadata: {
+            summary: updatedTask.summary,
+            taskKey: `${updatedTask.project?.key}-${updatedTask.id}`,
+            projectKey: updatedTask.project?.key,
+            projectName: updatedTask.project?.name,
+            oldStatus: oldStatusName,
+            newStatus: updatedTask.status?.name,
+            actorName: currentUser?.fullname || currentUser?.email || 'Someone',
+            taskUrl: `${frontendUrl}/browser/${updatedTask.id}`,
+          }
+        });
+      }
+    }
+
+    // Notify about assignment change
+    // Check both the normalized updateData and the actual updated task assigneeId
+    const newAssigneeId = updateData.assigneeId !== undefined ? updateData.assigneeId : updatedTask.assigneeId;
+    const normalizedOldAssigneeId = oldAssigneeId || null;
+    const normalizedNewAssigneeId = newAssigneeId || null;
+    
+    console.log(`[Task Controller] ===== Assignment Change Check =====`);
+    console.log(`[Task Controller] Old Assignee ID: ${normalizedOldAssigneeId || 'null'}`);
+    console.log(`[Task Controller] New Assignee ID: ${normalizedNewAssigneeId || 'null'}`);
+    console.log(`[Task Controller] Current User ID: ${currentUser?.id || 'null'}`);
+    console.log(`[Task Controller] Task ID: ${updatedTask.id}`);
+    console.log(`[Task Controller] Task Summary: ${updatedTask.summary}`);
+    console.log(`[Task Controller] Task URL: ${frontendUrl}/browser/${updatedTask.id}`);
+    
+    if (normalizedOldAssigneeId !== normalizedNewAssigneeId) {
+      console.log(`[Task Controller] ✅ Assignee changed - processing notifications for both old and new assignees`);
+      
+      const taskUrl = `${frontendUrl}/browser/${updatedTask.id}`;
+      const metadata = {
+        summary: updatedTask.summary,
+        taskKey: `${updatedTask.project?.key}-${updatedTask.id}`,
+        projectKey: updatedTask.project?.key,
+        projectName: updatedTask.project?.name,
+        actorName: currentUser?.fullname || currentUser?.email || 'Someone',
+        taskUrl: taskUrl,
+      };
+
+      // Notify old assignee (if they exist and are different from current user and new assignee)
+      if (normalizedOldAssigneeId && normalizedOldAssigneeId !== currentUser?.id && normalizedOldAssigneeId !== normalizedNewAssigneeId) {
+        console.log(`[Task Controller] 📧 Preparing notification for OLD assignee: ${normalizedOldAssigneeId}`);
+        try {
+          const oldAssignee = await User.findByPk(normalizedOldAssigneeId, {
+            attributes: ['id', 'email', 'fullname']
+          });
+          if (oldAssignee) {
+            console.log(`[Task Controller] ✅ Found old assignee: ${oldAssignee.email} (${oldAssignee.fullname})`);
+            await createNotifications('task_assigned', {
+              taskId: updatedTask.id,
+              actorId: currentUser?.id,
+              recipients: [oldAssignee],
+              metadata: {
+                ...metadata,
+                isReassignment: true,
+                message: `You have been unassigned from this task and it has been reassigned to another user.`,
+              }
+            });
+            console.log(`[Task Controller] ✅ Notification sent to old assignee: ${oldAssignee.email}`);
+          } else {
+            console.log(`[Task Controller] ⚠️  Old assignee not found: ${normalizedOldAssigneeId}`);
+          }
+        } catch (error) {
+          console.error(`[Task Controller] ❌ Failed to notify old assignee:`, error);
+        }
+      } else {
+        console.log(`[Task Controller] ⏭️  Skipping old assignee notification (oldAssigneeId: ${normalizedOldAssigneeId}, isCurrentUser: ${normalizedOldAssigneeId === currentUser?.id}, isNewAssignee: ${normalizedOldAssigneeId === normalizedNewAssigneeId})`);
+      }
+
+      // Notify new assignee (always notify, even if assigning to yourself)
+      if (normalizedNewAssigneeId) {
+        console.log(`[Task Controller] 📧 Preparing notification for NEW assignee: ${normalizedNewAssigneeId}`);
+        try {
+          const newAssignee = await User.findByPk(normalizedNewAssigneeId, {
+            attributes: ['id', 'email', 'fullname']
+          });
+          if (newAssignee) {
+            console.log(`[Task Controller] ✅ Found new assignee: ${newAssignee.email} (${newAssignee.fullname})`);
+            const isSelfAssignment = normalizedNewAssigneeId === currentUser?.id;
+            if (isSelfAssignment) {
+              console.log(`[Task Controller] ℹ️  Self-assignment detected - will still send notification`);
+            }
+            await createNotifications('task_assigned', {
+              taskId: updatedTask.id,
+              actorId: currentUser?.id,
+              recipients: [newAssignee],
+              metadata: {
+                ...metadata,
+                isReassignment: !!normalizedOldAssigneeId,
+                isSelfAssignment: isSelfAssignment,
+                message: normalizedOldAssigneeId 
+                  ? (isSelfAssignment ? `You have reassigned this task to yourself.` : `This task has been reassigned to you.`)
+                  : (isSelfAssignment ? `You have assigned this task to yourself.` : `You have been assigned to this task.`),
+              }
+            });
+            console.log(`[Task Controller] ✅ Notification sent to new assignee: ${newAssignee.email}`);
+          } else {
+            console.log(`[Task Controller] ⚠️  New assignee not found: ${normalizedNewAssigneeId}`);
+          }
+        } catch (error) {
+          console.error(`[Task Controller] ❌ Failed to notify new assignee:`, error);
+        }
+      } else {
+        console.log(`[Task Controller] ⏭️  Skipping new assignee notification (newAssigneeId is null)`);
+      }
+      
+      console.log(`[Task Controller] ===== Assignment Change Complete =====`);
+    } else {
+      console.log(`[Task Controller] ⏭️  Assignee did not change - skipping notification`);
     }
 
     sendSuccess(res, updatedTask, "Task updated successfully");

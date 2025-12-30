@@ -8,8 +8,9 @@ const teamModel = require('./teamModel');
 const teamUserModel = require('./teamUserModel');
 const projectUserModel = require('./projectUserModel');
 const projectTeamModel = require('./projectTeamModel');
+const notificationModel = require('./notificationModel');
 
-let User, Role, Project, Task, ProjectStatus, Comments, Team, TeamUser, ProjectUser, ProjectTeam;
+let User, Role, Project, Task, ProjectStatus, Comments, Team, TeamUser, ProjectUser, ProjectTeam, Notification;
 let sequelizeInstance;
 
 function initModels(sequelize) {
@@ -24,6 +25,7 @@ function initModels(sequelize) {
   TeamUser = teamUserModel(sequelize);
   ProjectUser = projectUserModel(sequelize);
   ProjectTeam = projectTeamModel(sequelize);
+  Notification = notificationModel(sequelize);
   
   User.belongsTo(Role, { foreignKey: 'roleId' });
   Role.hasMany(User, { foreignKey: 'roleId' });
@@ -117,15 +119,20 @@ function initModels(sequelize) {
     as: 'projects'
   });
 
-  return { User, Role, Project, Task, ProjectStatus, Comments, Team, TeamUser, ProjectUser, ProjectTeam, sequelize };
+  // Notification associations
+  Notification.belongsTo(User, { as: 'recipient', foreignKey: 'recipient_id' });
+  Notification.belongsTo(User, { as: 'actor', foreignKey: 'actor_id' });
+  Notification.belongsTo(Task, { as: 'task', foreignKey: 'task_id' });
+
+  return { User, Role, Project, Task, ProjectStatus, Comments, Team, TeamUser, ProjectUser, ProjectTeam, Notification, sequelize };
 }
 
 async function syncDatabase(force = false, alter = false) {
-  if (!User || !Role || !Project || !Task || !ProjectStatus || !Comments || !Team || !TeamUser || !ProjectUser || !ProjectTeam) {
+  if (!User || !Role || !Project || !Task || !ProjectStatus || !Comments || !Team || !TeamUser || !ProjectUser || !ProjectTeam || !Notification) {
     throw new Error('Models not initialized. Call initModels() first.');
   }
   
-  // Sync in order: Role first, then User, then Project, then ProjectStatus, then Task, then Comments, then Team, then TeamUser, then ProjectUser, then ProjectTeam
+  // Sync in order: Role first, then User, then Project, then ProjectStatus, then Task, then Comments, then Team, then TeamUser, then ProjectUser, then ProjectTeam, then Notification
   await Role.sync({ force, alter });
   await User.sync({ force, alter });
   await Project.sync({ force, alter });
@@ -136,6 +143,7 @@ async function syncDatabase(force = false, alter = false) {
   await TeamUser.sync({ force, alter });
   await ProjectUser.sync({ force, alter });
   await ProjectTeam.sync({ force, alter });
+  await Notification.sync({ force, alter });
 }
 
 module.exports = {
@@ -200,6 +208,12 @@ module.exports = {
       throw new Error('Models not initialized. Call initModels() first.');
     }
     return ProjectTeam;
+  },
+  get Notification() {
+    if (!Notification) {
+      throw new Error('Models not initialized. Call initModels() first.');
+    }
+    return Notification;
   },
   get sequelize() {
     if (!sequelizeInstance) {

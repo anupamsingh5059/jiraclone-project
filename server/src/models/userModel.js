@@ -31,6 +31,11 @@ function user(sequelize) {
         key: 'id'
       }
     },
+    passwordChangeRequired: {
+      type: DataTypes.BOOLEAN,
+      defaultValue: false,
+      allowNull: false
+    },
   }, {
     tableName: 'users',
     timestamps: true,

@@ -159,7 +159,11 @@ const TaskDetailsCard = ({ task, defaultExpanded = true, onAssigneeChange, onDue
                   value={task.assigneeId || task.assignee?.id || task.assignee}
                   onChange={async (newAssigneeId) => {
                     if (onAssigneeChange && task?.id) {
-                      await onAssigneeChange(task.id, newAssigneeId);
+                      const result = await onAssigneeChange(task.id, newAssigneeId || null);
+                      // If onAssigneeChange returns a promise, wait for it
+                      if (result && typeof result.then === 'function') {
+                        await result;
+                      }
                     }
                   }}
                   triggerClassName="h-8 w-8"

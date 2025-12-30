@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -106,23 +107,23 @@ const DialogContent = React.forwardRef(({ className, children, ...props }, ref) 
     }
   };
 
-  return (
+  const dialogContent = (
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center"
+      className="fixed inset-0 z-9999 flex items-center justify-center"
     >
       <button
         type="button"
         aria-label="Close dialog"
-        className="fixed inset-0 bg-overlay animate-in fade-in-0 border-0 p-0 cursor-default"
+        className="fixed inset-0 bg-overlay border-0 p-0 cursor-default"
         onClick={() => onOpenChange(false)}
         onKeyDown={handleOverlayKeyDown}
       />
       <div
         ref={contentRef}
         className={cn(
-          "relative z-100 grid w-full max-w-lg gap-4 border bg-card text-card-foreground p-6 shadow-lg rounded-lg animate-in fade-in-0 zoom-in-95 slide-in-from-left-1/2 slide-in-from-top-[48%] duration-200",
+          "relative z-10000 grid w-full max-w-lg gap-4 border bg-card text-card-foreground p-6 shadow-lg rounded-lg",
           className
         )}
         {...props}
@@ -140,6 +141,13 @@ const DialogContent = React.forwardRef(({ className, children, ...props }, ref) 
       </div>
     </div>
   );
+
+  // Render via portal to document.body to avoid stacking context issues
+  if (typeof window !== "undefined") {
+    return createPortal(dialogContent, document.body);
+  }
+
+  return dialogContent;
 });
 DialogContent.displayName = "DialogContent";
 

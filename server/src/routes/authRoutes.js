@@ -1,9 +1,10 @@
 const express = require("express");
 const router = express.Router();
 const passport = require("passport");
+const { authenticateJWT, requireJWT } = require("../middleware/auth");
 const { authLimiter } = require("../middleware/rateLimiter");
 const { registerValidator, loginValidator, validate } = require("../middleware/validators");
-const { register, login, logout, oauthSuccess } = require("../controllers/authController");
+const { register, login, logout, oauthSuccess, changePassword } = require("../controllers/authController");
 
 const failureRedirect = `${process.env.FRONTEND_URL || "http://localhost:3001"}/login?error=oauth_failed`;
 
@@ -11,6 +12,11 @@ const failureRedirect = `${process.env.FRONTEND_URL || "http://localhost:3001"}/
 router.post("/auth/register", authLimiter, registerValidator, validate, register);
 router.post("/auth/login", authLimiter, loginValidator, validate, login);
 router.post("/auth/logout", logout);
+
+// Change password (requires authentication)
+router.use(authenticateJWT);
+router.use(requireJWT);
+router.post("/auth/change-password", changePassword);
 
 // GOOGLE OAUTH
 router.get("/auth/google", passport.authenticate("google", { scope: ["email", "profile"] }));

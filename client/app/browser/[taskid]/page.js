@@ -38,9 +38,18 @@ export default function BrowserTaskPage() {
         .unwrap()
         .catch((error) => {
           console.error("Failed to fetch task:", error);
+          // Check if it's a 404 error
+          // Error from axios interceptor has status property
+          const is404 = error?.status === 404 || 
+                        error?.response?.status === 404 ||
+                        (error?.message && error.message.toLowerCase().includes("not found"));
+          
+          if (is404) {
+            router.push(`/not-found?type=task&id=${taskid}`);
+          }
         });
     }
-  }, [taskid, dispatch]);
+  }, [taskid, dispatch, router]);
 
   useEffect(() => {
     // Fetch project statuses when we have task data
@@ -48,6 +57,20 @@ export default function BrowserTaskPage() {
       dispatch(fetchProjectStatuses(currentTask.projectId));
     }
   }, [currentTask?.projectId, dispatch]);
+
+  useEffect(() => {
+    // Redirect to 404 page if task is not found after loading completes
+    if (!loading && !currentTask && error) {
+      // Error from Redux slice has status property from axios interceptor
+      const is404 = (error?.status === 404) || 
+                    (error?.response?.status === 404) ||
+                    (error?.message && typeof error.message === 'string' && error.message.toLowerCase().includes("not found"));
+      
+      if (is404) {
+        router.push(`/not-found?type=task&id=${taskid}`);
+      }
+    }
+  }, [loading, currentTask, error, taskid, router]);
 
   const handleStatusChangeAsync = async (taskId, newStatusId) => {
     try {
@@ -61,8 +84,11 @@ export default function BrowserTaskPage() {
 
   const handleAssigneeChange = async (taskId, assigneeId) => {
     try {
-      await dispatch(updateTask({ id: taskId, data: { assigneeId } }));
-      dispatch(fetchTaskById(taskId));
+      const result = await dispatch(updateTask({ id: taskId, data: { assigneeId: assigneeId || null } }));
+      if (result.type === "tasks/updateTask/fulfilled") {
+        // Refresh task to get updated data with assignee
+        dispatch(fetchTaskById(taskId));
+      }
     } catch (error) {
       console.error("Failed to update assignee:", error);
     }
@@ -141,11 +167,31 @@ export default function BrowserTaskPage() {
   }
 
   if (!loading && !currentTask) {
+    // Check if it's a 404 error
+    const is404 = error && (
+      error?.status === 404 || 
+      error?.response?.status === 404 ||
+      (error?.message && typeof error.message === 'string' && error.message.toLowerCase().includes("not found"))
+    );
+    
+    if (is404) {
+      // Show loading state while redirecting
+      return (
+        <div className="flex items-center justify-center min-h-[400px]">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+            <p className="text-muted-foreground">Redirecting...</p>
+          </div>
+        </div>
+      );
+    }
+    
+    // If no error or not 404, show generic not found
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
           <div className="text-muted-foreground mb-4">
-            {error ? `Error: ${error}` : "Task not found"}
+            {error ? `Error: ${typeof error === 'object' && error.message ? error.message : String(error)}` : "Task not found"}
           </div>
           {error && (
             <div className="text-sm text-muted-foreground mb-4">

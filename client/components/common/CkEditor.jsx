@@ -8,16 +8,54 @@ import { uploadApi } from "@/redux/api/upload-api";
 
 export default function CKEditorComponent({ value = "", onChange, projectId }) {
   const editorRef = useRef(null);
+  const isUnmountingRef = useRef(false);
+  
   // Cleanup editor on unmount
   useEffect(() => {
+    isUnmountingRef.current = false;
     return () => {
+      isUnmountingRef.current = true;
       if (editorRef.current) {
         try {
-          editorRef.current.destroy();
+          const editor = editorRef.current;
+          // Check if editor exists and has necessary properties
+          if (editor && typeof editor.destroy === 'function') {
+            // Check if editor UI and view exist with valid DOM element
+            const element = editor.ui?.view?.element;
+            const hasValidElement = element && 
+                                   element.parentNode &&
+                                   document.body.contains(element);
+            
+            if (hasValidElement) {
+              try {
+                // Only destroy if element is still in DOM
+                editor.destroy();
+              } catch (destroyError) {
+                // Silently ignore - DOM might be partially removed
+              }
+            } else {
+              // Element is already removed from DOM, skip destroy to avoid errors
+              // The watchdog will handle cleanup, but we prevent our code from causing errors
+              try {
+                // Just mark as destroyed without calling destroy()
+                if (editor.state && editor.state !== 'destroyed') {
+                  // Don't try to destroy - let watchdog handle it
+                  editorRef.current = null;
+                  return;
+                }
+              } catch (e) {
+                // Ignore
+              }
+            }
+          }
         } catch (error) {
-          console.error("Error destroying editor:", error);
+          // Silently ignore errors during cleanup
+          if (process.env.NODE_ENV === 'development') {
+            console.warn("CKEditor cleanup warning:", error.message);
+          }
+        } finally {
+          editorRef.current = null;
         }
-        editorRef.current = null;
       }
     };
   }, []);
@@ -54,22 +92,52 @@ export default function CKEditorComponent({ value = "", onChange, projectId }) {
   };
 
   return (
-    <CKEditor
-      editor={ClassicEditor}
-      data={value}
-      onReady={(editor) => {
-        editorRef.current = editor;
+    <div>
+      <CKEditor
+        editor={ClassicEditor}
+        data={value}
+        onReady={(editor) => {
+          if (isUnmountingRef.current) {
+            try {
+              if (editor && typeof editor.destroy === 'function') {
+                editor.destroy();
+              }
+            } catch (e) {
+              // Ignore destroy errors
+            }
+            return;
+          }
+          editorRef.current = editor;
 
         // Custom upload adapter using Redux API
         // This ensures images are uploaded via Redux and appear in the editor
-        const fileRepository = editor.plugins.get("FileRepository");
-        if (fileRepository) {
-          fileRepository.createUploadAdapter = createUploadAdapter;
-          console.log("Custom upload adapter configured");
-        } else {
-          console.warn(
-            "FileRepository plugin not available - image upload may not work"
-          );
+        try {
+          const fileRepository = editor.plugins.get("FileRepository");
+          if (fileRepository) {
+            fileRepository.createUploadAdapter = createUploadAdapter;
+            if (process.env.NODE_ENV === 'development') {
+              console.log("Custom upload adapter configured");
+            }
+          } else {
+            if (process.env.NODE_ENV === 'development') {
+              console.warn(
+                "FileRepository plugin not available - image upload may not work"
+              );
+            }
+          }
+        } catch (error) {
+          if (process.env.NODE_ENV === 'development') {
+            console.warn("Error setting up upload adapter:", error);
+          }
+        }
+      }}
+      onError={(error, { willEditorRestart }) => {
+        // Handle editor errors gracefully
+        if (process.env.NODE_ENV === 'development') {
+          console.warn("CKEditor error:", error);
+        }
+        if (willEditorRestart) {
+          editorRef.current = null;
         }
       }}
       onChange={(event, editor) => {
@@ -109,7 +177,8 @@ export default function CKEditorComponent({ value = "", onChange, projectId }) {
         },
         // Removed simpleUpload config since we're using custom upload adapter
       }}
-    />
+      />
+    </div>
   );
 }
 

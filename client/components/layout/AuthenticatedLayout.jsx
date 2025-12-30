@@ -54,8 +54,24 @@ export default function AuthenticatedLayout({ children }) {
         return;
       }
 
+      // Allow change-password page to be accessible (will check auth separately)
+      if (currentPath === "/change-password") {
+        if (!isAuthenticated) {
+          router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
+          return;
+        }
+        setIsCheckingAuth(false);
+        return;
+      }
+
       if (!isAuthenticated) {
         router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
+        return;
+      }
+
+      // Check if password change is required (except if already on change-password page)
+      if (user?.passwordChangeRequired && currentPath !== "/change-password") {
+        router.push("/change-password");
         return;
       }
 

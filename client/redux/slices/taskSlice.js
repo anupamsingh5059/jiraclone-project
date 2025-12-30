@@ -26,7 +26,13 @@ export const fetchTaskById = createAsyncThunk(
       return response.data || response;
     } catch (error) {
       console.error("fetchTaskById error:", error);
-      return rejectWithValue(error.message || "Failed to fetch task");
+      // Preserve error details including status code
+      const errorPayload = {
+        message: error.message || "Failed to fetch task",
+        status: error.response?.status || error.status,
+        response: error.response,
+      };
+      return rejectWithValue(errorPayload);
     }
   }
 );
@@ -142,9 +148,14 @@ const taskSlice = createSlice({
       })
       .addCase(updateTask.fulfilled, (state, action) => {
         state.loading = false;
-        const index = state.tasks.findIndex((task) => task.id === action.payload.id);
+        const updatedTask = action.payload;
+        const index = state.tasks.findIndex((task) => task.id === updatedTask.id);
         if (index !== -1) {
-          state.tasks[index] = action.payload;
+          state.tasks[index] = updatedTask;
+        }
+        // Also update currentTask if it's the same task
+        if (state.currentTask && state.currentTask.id === updatedTask.id) {
+          state.currentTask = updatedTask;
         }
       })
       .addCase(updateTask.rejected, (state, action) => {

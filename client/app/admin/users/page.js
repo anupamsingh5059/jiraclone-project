@@ -85,17 +85,12 @@ export default function UsersManagementPage() {
         setIsUserDialogOpen(false);
         setSelectedUser(null);
       } else {
-        // Only include password if it's provided (not empty)
         const registerData = {
           email: formData.email,
           fullname: formData.fullname,
           roleName: formData.roleName,
         };
-        
-        // Only add password if it's not empty
-        if (formData?.password?.trim()) {
-          registerData.password = formData.password;
-        }
+      
         
         const result = await dispatch(registerUser(registerData));
 

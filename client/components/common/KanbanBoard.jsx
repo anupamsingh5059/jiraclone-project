@@ -592,12 +592,13 @@ const KanbanBoard = ({
             }
           }}
           onAssigneeChange={async (taskId, newAssigneeId) => {
-            const result = await dispatch(updateTask({ id: taskId, data: { assigneeId: newAssigneeId } }));
+            const result = await dispatch(updateTask({ id: taskId, data: { assigneeId: newAssigneeId || null } }));
             if (result.type === "tasks/updateTask/fulfilled") {
               // Update selected task if it's the one being edited
               if (selectedTask && selectedTask.id === taskId) {
                 setSelectedTask(result.payload);
               }
+              // Refresh tasks to ensure UI updates everywhere
               dispatch(fetchTasksByProject(projectId));
               if (onTaskUpdate) {
                 onTaskUpdate(result.payload);

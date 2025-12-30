@@ -1,4 +1,5 @@
-const { Comments, User, Task } = require("../models");
+const { Comments, User, Task, Project } = require("../models");
+const { createNotifications } = require("../services/notifications/notificationService");
 
 // Create a new comment
 exports.createComment = async (req, res) => {
@@ -20,8 +21,30 @@ exports.createComment = async (req, res) => {
       });
     }
 
-    // Verify task exists
-    const task = await Task.findByPk(taskId);
+    // Verify task exists with relations
+    const task = await Task.findByPk(taskId, {
+      include: [
+        {
+          model: User,
+          as: 'assignee',
+          attributes: ['id', 'email', 'fullname'],
+          required: false
+        },
+        {
+          model: User,
+          as: 'createdBy',
+          attributes: ['id', 'email', 'fullname'],
+          required: false
+        },
+        {
+          model: Project,
+          as: 'project',
+          attributes: ['id', 'key', 'name'],
+          required: false
+        }
+      ]
+    });
+
     if (!task) {
       return res.status(404).json({
         success: false,
@@ -67,6 +90,63 @@ exports.createComment = async (req, res) => {
       reference: referenceArray,
       likes: []
     });
+
+    // Collect recipients for notifications
+    const recipients = new Set();
+
+    // 1. Always notify current assignee (if exists & not the commenter)
+    if (task.assignee && task.assignee.id !== userId) {
+      recipients.add(task.assignee);
+    }
+
+    // 2. Notify creator/reporter (if not commenter)
+    if (task.createdBy && task.createdBy.id !== userId) {
+      recipients.add(task.createdBy);
+    }
+
+    // 3. Mentioned users (@) – from reference array
+    if (referenceArray.length > 0) {
+      const mentioned = await User.findAll({
+        where: { id: referenceArray },
+        attributes: ['id', 'email', 'fullname']
+      });
+      mentioned.forEach(u => {
+        if (u.id !== userId) {
+          recipients.add(u);
+        }
+      });
+    }
+
+    // 4. If replying to a comment, notify the parent comment author
+    if (parentCommentId) {
+      const parentComment = await Comments.findByPk(parentCommentId, {
+        include: [{
+          model: User,
+          as: 'user',
+          attributes: ['id', 'email', 'fullname']
+        }]
+      });
+      if (parentComment && parentComment.user && parentComment.user.id !== userId) {
+        recipients.add(parentComment.user);
+      }
+    }
+
+    // Send notifications
+    if (recipients.size > 0) {
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+      await createNotifications('comment_added', {
+        taskId,
+        actorId: userId,
+        recipients: Array.from(recipients),
+        metadata: {
+          summary: task.summary,
+          commentSnippet: content ? (content.slice(0, 120) + (content.length > 120 ? '...' : '')) : '',
+          actorName: req.currentUser.fullname || req.currentUser.email,
+          projectKey: task.project?.key,
+          taskUrl: `${frontendUrl}/browser/${taskId}`,
+        }
+      });
+    }
 
     // Fetch comment with user details
     const commentWithUser = await Comments.findByPk(comment.id, {

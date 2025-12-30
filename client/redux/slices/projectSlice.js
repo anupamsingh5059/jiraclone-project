@@ -122,8 +122,8 @@ export const addProjectMembers = createAsyncThunk(
   "projects/addMembers",
   async ({ projectId, userIds }, { rejectWithValue }) => {
     try {
-      const response = await projectApi.addProjectMembers(projectId, { userIds });
-      return response.data; // { project, teams, members, assignedMembers }
+      const response = await projectApi.addProjectMembers(projectId, userIds);
+      return response.data; 
     } catch (error) {
       return rejectWithValue(
         error.response?.data?.message || error.message || "Failed to add project members"
