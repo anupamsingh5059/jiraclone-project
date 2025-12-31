@@ -1,6 +1,14 @@
 import axios from "axios";
 
-const API_URL = `${process.env.NEXT_PUBLIC_API_URL}/api`;
+// Build API URL with a safe fallback:
+// - Use NEXT_PUBLIC_API_URL if provided
+// - Otherwise fallback to localhost
+const API_BASE = process.env.NEXT_PUBLIC_API_URL
+  ? process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, "")
+  : "http://localhost:3013";
+
+// Add /api to match backend routes
+const API_URL = `${API_BASE}/api`;
 
 // Log API URL only in development
 if (process.env.NODE_ENV === "development" && API_URL) {
@@ -30,81 +38,60 @@ axiosInstance.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 // Response interceptor - Handle errors globally
 axiosInstance.interceptors.response.use(
   (response) => {
-    // Log responses in development mode
     if (process.env.NODE_ENV === "development") {
       console.log(`[API Response] ${response.config.method?.toUpperCase()} ${response.config.url}`, {
         status: response.status,
         data: response.data,
       });
     }
-    
-    // Return data directly (axios wraps response in data property)
     return response.data;
   },
   (error) => {
-    // Log errors in development mode
     if (process.env.NODE_ENV === "development") {
       const errorInfo = {
         status: error.response?.status,
         message: error.message,
         url: error.config?.url,
         method: error.config?.method?.toUpperCase(),
+        data: error.response?.data ?? null,
+        stack: error.stack,
       };
-      
-      // Always include response data for better debugging
-      if (error.response?.data) {
-        errorInfo.data = error.response.data;
-        // Log validation errors more prominently
-        if (error.response.data.errors && Array.isArray(error.response.data.errors)) {
-          console.error(`[API Error] ${errorInfo.method} ${errorInfo.url} - Validation Errors:`, error.response.data.errors);
-        }
-      }
-      
-      console.error(`[API Error] ${errorInfo.method} ${errorInfo.url}`, errorInfo);
+      console.error(`[API Error] ${errorInfo.method || ""} ${errorInfo.url || ""}`, JSON.stringify(errorInfo, null, 2));
     }
-    
-    // Handle different types of errors
+
     if (error.response) {
-      // Server responded with error status
       const status = error.response.status;
       const message =
         error.response.data?.message ||
         error.response.data?.error ||
         error.message ||
         "Request failed";
-      
-      // Handle specific status codes
+
       if (status === 401) {
-        // Unauthorized - clear token and redirect to login
         localStorage.removeItem("token");
         localStorage.removeItem("user");
-        if (globalThis.window !== undefined) {
-          globalThis.window.location.href = "/login";
+        if (typeof window !== "undefined") {
+          window.location.href = "/login";
         }
       }
-      
+
       const apiError = new Error(message);
       apiError.status = status;
       apiError.data = error.response.data;
       throw apiError;
     } else if (error.request) {
-      // Request was made but no response received (network error, CORS, etc.)
       throw new Error(
-        "Network error: Unable to connect to server. Please check if the server is running."
+        "Network error: Unable to connect to server. Make sure backend is running."
       );
     } else if (error.code === "ECONNABORTED") {
-      // Timeout error
       throw new Error("Request timeout: The server took too long to respond.");
     } else {
-      // Something else happened
       throw error;
     }
   }
@@ -117,4 +104,3 @@ export const patch = (url, data, config = {}) => axiosInstance.patch(url, data, 
 export const del = (url, config = {}) => axiosInstance.delete(url, config);
 
 export default axiosInstance;
-

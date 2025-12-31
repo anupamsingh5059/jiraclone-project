@@ -14,8 +14,9 @@ const multer = require("multer");
 const { processUploadedFiles, getProjectKey } = require("./utils/uploadUtils.js");
 const http = require("http");
 const { startEmailWorker } = require("./worker/emailWorker.js");
+const path = require("path");
 
-// Validate environment variables first
+// Validate environment variables
 validateEnv();
 
 const app = express();
@@ -24,10 +25,9 @@ const app = express();
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
-    contentSecurityPolicy: false, 
+    contentSecurityPolicy: false,
   })
 );
-
 app.use(compression());
 
 // Logging
@@ -38,40 +38,19 @@ if (process.env.NODE_ENV === "production") {
 }
 
 // ── CORS ──
-const allowedOrigins = [
-  process.env.SERVER_URL,
-  process.env.FRONTEND_URL,
-].filter(Boolean);
-
-// Log CORS configuration on startup
+const allowedOrigins = [process.env.SERVER_URL, process.env.FRONTEND_URL].filter(Boolean);
 console.log("[CORS] Allowed origins:", allowedOrigins);
 console.log("[CORS] FRONTEND_URL:", process.env.FRONTEND_URL);
 console.log("[CORS] SERVER_URL:", process.env.SERVER_URL);
 
 const corsOptions = {
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin) {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    if (process.env.NODE_ENV === "development" && (origin.includes("localhost") || origin.includes("127.0.0.1"))) {
       return callback(null, true);
     }
-    
-    // Check if origin is in allowed list
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    
-    // In development, be more permissive and log warnings
-    if (process.env.NODE_ENV === "development") {
-      console.warn(`[CORS] Blocked origin: ${origin}`);
-      console.warn(`[CORS] Allowed origins: ${allowedOrigins.join(", ")}`);
-      // Allow localhost variations in development
-      if (origin.includes("localhost") || origin.includes("127.0.0.1")) {
-        console.warn(`[CORS] Allowing localhost origin in development: ${origin}`);
-        return callback(null, true);
-      }
-    }
-    
-    callback(new Error(`Not allowed by CORS. Origin: ${origin} not in allowed list: ${allowedOrigins.join(", ")}`));
+    callback(new Error(`Not allowed by CORS. Origin: ${origin}`));
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
@@ -83,14 +62,11 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 
-// Rate limiting on API routes (notification routes excluded - they have their own limiter)
+// Rate limiting on API routes
 app.use("/api", (req, res, next) => {
-  const path = req.path || req.url || '';
-  const originalUrl = req.originalUrl || '';
-  
-  if (path.includes('/notifications') || originalUrl.includes('/notifications')) {
-    return next();
-  }
+  const path = req.path || req.url || "";
+  const originalUrl = req.originalUrl || "";
+  if (path.includes("/notifications") || originalUrl.includes("/notifications")) return next();
   return apiLimiter(req, res, next);
 });
 
@@ -99,25 +75,16 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
 });
-
-// Publicly serve uploaded files
 app.use("/uploads", express.static("uploads"));
 
 // Cookie & body parsers
 app.use(cookieParser());
-
-// Handle JSON & urlencoded — skip for multipart
 app.use((req, res, next) => {
-  if (req.headers["content-type"]?.includes("multipart/form-data")) {
-    return next();
-  }
+  if (req.headers["content-type"]?.includes("multipart/form-data")) return next();
   express.json({ limit: "10mb" })(req, res, next);
 });
-
 app.use((req, res, next) => {
-  if (req.headers["content-type"]?.includes("multipart/form-data")) {
-    return next();
-  }
+  if (req.headers["content-type"]?.includes("multipart/form-data")) return next();
   express.urlencoded({ extended: true, limit: "10mb" })(req, res, next);
 });
 
@@ -126,12 +93,19 @@ app.use(passport.initialize());
 // ── Health check ──
 app.get("/health", async (req, res) => {
   try {
-    const { sequelize } = require("./config/database.js");
+    const db = require("./config/database.js");
     const mongoose = require("mongoose");
+
+    let sequelize;
+    try {
+      sequelize = db.getSequelize();
+    } catch (e) {
+      await db.connectPostgres();
+      sequelize = db.getSequelize();
+    }
 
     await sequelize.authenticate();
     const postgresStatus = "connected";
-
     const mongoStatus = mongoose.connection.readyState === 1 ? "connected" : "disconnected";
 
     res.status(200).json({
@@ -149,16 +123,20 @@ app.get("/health", async (req, res) => {
   }
 });
 
+// ── Root route for testing ──
+app.get("/", (req, res) => {
+  res.send("Server is running ✅");
+});
+
 // ── Main startup ──
 async function startServer() {
   try {
     const sequelize = await connectPostgres();
     initModels(sequelize);
 
-    // Database sync strategy
     const isDev = process.env.NODE_ENV === "development";
     const force = isDev && process.env.FORCE_SYNC === "true";
-    const alter = isDev; // safer than force in most cases
+    const alter = isDev;
 
     await syncDatabase(force, alter);
     console.log("Database tables ready");
@@ -167,7 +145,7 @@ async function startServer() {
     await connectMongoDB();
     await startEmailWorker();
 
-    // Routes
+    // ── API Routes ──
     app.use("/api", require("./routes/authRoutes.js"));
     app.use("/api", require("./routes/userRoutes.js"));
     app.use("/api", require("./routes/projectRoutes.js"));
@@ -179,9 +157,7 @@ async function startServer() {
     // ── File upload endpoint ──
     app.post("/api/upload", upload.array("upload", 10), async (req, res) => {
       try {
-        if (!req.files?.length) {
-          return res.status(400).json({ error: "No files uploaded" });
-        }
+        if (!req.files?.length) return res.status(400).json({ error: "No files uploaded" });
 
         const projectId = req.body?.projectId;
         const projectKey = await getProjectKey(projectId);
@@ -192,10 +168,7 @@ async function startServer() {
           validateImagesOnly: req.files.length === 1,
         });
 
-        if (processed.length === 1) {
-          return res.json({ url: processed[0].url });
-        }
-
+        if (processed.length === 1) return res.json({ url: processed[0].url });
         return res.json({ urls: processed.map((f) => f.url) });
       } catch (err) {
         console.error("Upload failed:", err);
@@ -203,8 +176,19 @@ async function startServer() {
       }
     });
 
+    // ── Serve frontend build (optional) ──
+    if (process.env.SERVE_FRONTEND === "true") {
+      const frontendPath = path.join(__dirname, "../../client/out"); // adjust path as needed
+      app.use(express.static(frontendPath));
+      app.get("*", (req, res) => {
+        res.sendFile(path.resolve(frontendPath, "index.html"));
+      });
+    }
+
     // ── Global error handler ──
-    app.use((err, req, res) => {
+    app.use((err, req, res, next) => {
+      if (!res || typeof res.status !== "function") return next(err);
+
       console.error("Server error:", {
         message: err.message,
         url: req.originalUrl,
@@ -232,7 +216,7 @@ async function startServer() {
     const PORT = process.env.PORT || 3000;
 
     server.listen(PORT, () => {
-      console.log(`Server listening on ${process.env.SERVER_URL}`);
+      console.log(`Server listening on ${process.env.SERVER_URL || `http://localhost:${PORT}`}`);
     });
 
     // Graceful shutdown

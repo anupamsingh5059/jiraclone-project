@@ -23,34 +23,53 @@ const getRedisConnection = () => {
   return redisConnection;
 };
 
-const getEmailQueue = () => {
-  if (!emailQueue) {
-    const connection = getRedisConnection();
-    emailQueue = new Queue('email', {
-      connection,
-      defaultJobOptions: {
-        attempts: 3,
-        backoff: {
-          type: 'exponential',
-          delay: 2000,
-        },
-        removeOnComplete: {
-          age: 24 * 3600,
-          count: 1000,
-        },
-        removeOnFail: {
-          age: 7 * 24 * 3600,
-        },
-      },
-    });
+const getEmailQueue = async () => {
+  if (emailQueue) return emailQueue;
+
+  const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+  const testClient = new IORedis(redisUrl, { connectTimeout: 2000, enableReadyCheck: false });
+
+  try {
+    const pingPromise = testClient.ping();
+    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Redis ping timeout')), 2000));
+    await Promise.race([pingPromise, timeout]);
+    await testClient.quit();
+  } catch (err) {
+    console.warn('⚠️  Redis not available — email queue disabled:', err.message);
+    try { await testClient.quit(); } catch (e) {}
+    return null;
   }
+
+  const connection = getRedisConnection();
+  emailQueue = new Queue('email', {
+    connection,
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: {
+        type: 'exponential',
+        delay: 2000,
+      },
+      removeOnComplete: {
+        age: 24 * 3600,
+        count: 1000,
+      },
+      removeOnFail: {
+        age: 7 * 24 * 3600,
+      },
+    },
+  });
+
   return emailQueue;
 };
 
 const enqueueEmail = async ({ to, type, data }) => {
   try {
-    const queue = getEmailQueue();
-    
+    const queue = await getEmailQueue();
+    if (!queue) {
+      console.warn('Email queue is disabled; skipping enqueue for', to);
+      return { queued: false, to, type };
+    }
+
     await queue.add('send-email', {
       to,
       type,
@@ -70,7 +89,9 @@ const enqueueEmail = async ({ to, type, data }) => {
 
 const getQueueStats = async () => {
   try {
-    const queue = getEmailQueue();
+    const queue = await getEmailQueue();
+    if (!queue) return { connected: false, error: 'Redis unavailable' };
+
     const [waiting, active, completed, failed] = await Promise.all([
       queue.getWaitingCount(),
       queue.getActiveCount(),

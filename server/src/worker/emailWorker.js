@@ -32,6 +32,16 @@ const startEmailWorker = async () => {
     }
 
     const connection = getRedisConnection();
+
+    // Quick health check: try pinging Redis and skip starting the worker if unavailable
+    try {
+      const pingPromise = connection.ping();
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Redis ping timeout')), 2000));
+      await Promise.race([pingPromise, timeout]);
+    } catch (err) {
+      console.warn('⚠️  Redis not available — skipping email worker:', err.message);
+      return null;
+    }
     
     emailWorker = new Worker(
       'email',

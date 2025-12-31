@@ -1,47 +1,59 @@
 const { Sequelize } = require("sequelize");
 const { Client } = require("pg");
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
-let sequelize;
+let sequelize = null;
 
-// Create DB if it doesn't exist
+/**
+ * Ensure PostgreSQL database exists
+ */
 async function ensureDatabase() {
-  const dbName = process.env.DB_NAME;
+  const {
+    DB_NAME,
+    DB_USER,
+    DB_HOST = "localhost",
+    DB_PORT = 5432,
+    DB_PASS,
+    DB_PASSWORD,
+  } = process.env;
 
-  if (!dbName) {
+  if (!DB_NAME) {
     throw new Error("DB_NAME environment variable is not set");
   }
 
   const client = new Client({
-    user: process.env.DB_USER,
-    host: process.env.DB_HOST || "localhost",
-    password: process.env.DB_PASS || process.env.DB_PASSWORD,
-    port: process.env.DB_PORT || 5432,
+    user: DB_USER,
+    host: DB_HOST,
+    password: DB_PASS || DB_PASSWORD,
+    port: DB_PORT,
   });
 
   try {
     await client.connect();
 
-    const result = await client.query(
-      `SELECT 1 FROM pg_database WHERE datname = $1`,
-      [dbName]
+    const { rowCount } = await client.query(
+      "SELECT 1 FROM pg_database WHERE datname = $1",
+      [DB_NAME]
     );
 
-    if (result.rowCount === 0) {
-      console.log(`📌 Database "${dbName}" does not exist. Creating...`);
-      await client.query(`CREATE DATABASE "${dbName}"`);
-      console.log(`✅ Database "${dbName}" created successfully.`);
+    if (rowCount === 0) {
+      console.log(`📌 Database "${DB_NAME}" not found. Creating...`);
+      await client.query(`CREATE DATABASE "${DB_NAME}"`);
+      console.log(`✅ Database "${DB_NAME}" created`);
     } else {
-      console.log(`✔ Database "${dbName}" already exists.`);
+      console.log(`✔ Database "${DB_NAME}" already exists`);
     }
-  } catch (error) {
-    console.error("❌ Error ensuring database:", error.message);
-    throw error;
+  } catch (err) {
+    console.error("❌ Database check/create failed:", err.message);
+    throw err;
   } finally {
     await client.end();
   }
 }
 
+/**
+ * Connect PostgreSQL using Sequelize
+ */
 async function connectPostgres() {
   if (sequelize) return sequelize;
 
@@ -56,50 +68,72 @@ async function connectPostgres() {
         host: process.env.DB_HOST || "localhost",
         port: process.env.DB_PORT || 5432,
         dialect: "postgres",
-        logging: process.env.NODE_ENV === "development" ? console.log : false,
+        logging:
+          process.env.NODE_ENV === "development" ? console.log : false,
       }
     );
 
     await sequelize.authenticate();
-    console.log("🚀 PostgreSQL Connected via Sequelize");
+    console.log("🚀 PostgreSQL connected (Sequelize)");
 
     return sequelize;
-  } catch (error) {
-    console.error("❌ PostgreSQL connection error:", error);
-    throw error;
+  } catch (err) {
+    console.error("❌ PostgreSQL connection failed:", err.message);
+    throw err;
   }
 }
 
-// mongodb setup 
+/**
+ * Safe getter for sequelize instance
+ */
+function getSequelize() {
+  if (!sequelize) {
+    throw new Error("Sequelize not initialized. Call connectPostgres() first.");
+  }
+  return sequelize;
+}
+
+/**
+ * Connect MongoDB
+ */
 async function connectMongoDB() {
+  const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
+
+  if (!uri) {
+    throw new Error("MongoDB URI is not set");
+  }
 
   try {
-    await mongoose.connect(process.env.MONGO_URI || process.env.MONGODB_URI);
-    console.log('MongoDB Connected');
-  } catch (error) {
-    console.error('MongoDB connection error:', error);
-    throw error;
+    await mongoose.connect(uri);
+    console.log("🍃 MongoDB connected");
+  } catch (err) {
+    console.error("❌ MongoDB connection failed:", err.message);
+    throw err;
   }
 }
 
-// Handle connection events
-mongoose.connection.on('error', (err) => {
-  console.error('MongoDB connection error:', err);
-});
+/**
+ * Graceful shutdown
+ */
+process.on("SIGINT", async () => {
+  try {
+    if (sequelize) {
+      await sequelize.close();
+      console.log("PostgreSQL connection closed");
+    }
 
-mongoose.connection.on('disconnected', () => {
-  console.log('MongoDB disconnected');
-});
-
-process.on('SIGINT', async () => {
-  if (sequelize) {
-    await sequelize.close();
-    console.log("PostgreSQL connection closed through app termination");
+    if (mongoose.connection.readyState === 1) {
+      await mongoose.connection.close();
+      console.log("MongoDB connection closed");
+    }
+  } finally {
+    process.exit(0);
   }
-  await mongoose.connection.close();
-  console.log('MongoDB connection closed through app termination');
-  process.exit(0);
 });
 
+module.exports = {
+  connectPostgres,
+  getSequelize,
+  connectMongoDB,
+};
 
-module.exports = { connectPostgres, sequelize, connectMongoDB };
